@@ -1,11 +1,11 @@
 name: Build installers
 
-# Builds the Windows and Mac apps on every push to main and on demand.
-# Pushing a tag such as v2.0.0 also publishes them as a GitHub release.
+# Builds the Windows and Mac apps on every push to main and on demand, and
+# publishes them as the GitHub release for the version in package.json
+# (replacing that release's files if it already exists).
 on:
   push:
     branches: [main]
-    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -42,10 +42,25 @@ jobs:
             dist/*.dmg
             dist/*.zip
           if-no-files-found: error
-      - if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
-          files: |
-            dist/*.exe
-            dist/*.dmg
-            dist/*.zip
+          path: out
+          merge-multiple: true
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if gh release view "$version" >/dev/null 2>&1; then
+            gh release upload "$version" out/* --clobber
+          else
+            gh release create "$version" out/* --title "Dreamy Chapter Saver $version" --target "$GITHUB_SHA" \
+              --notes "Windows: the win-x64 .exe is the installer, win-portable.exe runs without installing. Mac: arm64 .dmg for Apple silicon, x64 .dmg for Intel. See the README for first-launch steps."
+          fi

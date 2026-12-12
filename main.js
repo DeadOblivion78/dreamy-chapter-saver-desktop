@@ -305,12 +305,17 @@ function watchDownloads() {
 // A bug report for a chapter whose text the capture lost: the page's markup
 // and how the boxes around the chapter are displayed. Written next to the
 // EPUB files, in a "_reports" folder.
+let reportOfRun = {id: null, file: null};
 async function writeDiagnostic(slot, chapter, extra) {
+ // One report per run is enough to find the cause; the rest point to it.
+ const runId = runner.current()?.id || null;
+ if (runId && reportOfRun.id === runId && reportOfRun.file) return reportOfRun.file;
  const info = await rpc(slot, 'diagnose', [], 15000);
  const dir = path.join(settings.outDir, '_reports');
  fs.mkdirSync(dir, {recursive: true});
  const file = path.join(dir, `chapter-${chapter}-${Date.now()}.json`);
  fs.writeFileSync(file, JSON.stringify({app: app.getVersion(), platform: process.platform, chapter, settings: {readerMode: settings.readerMode, includeStyle: settings.includeStyle}, ...extra, ...info}, null, 1));
+ if (runId) reportOfRun = {id: runId, file};
  return file;
 }
 
@@ -339,6 +344,7 @@ async function exportChapter(slot, {chapter, webp}) {
   const applied = [];
   const skippedStyles = [];
   const textLength = async () => (await rpc(slot, 'chapterText', [], 15000))?.length || 0;
+  const totalText = async () => (await rpc(slot, 'chapterText', [], 15000))?.total || 0;
   const before = styles.length ? await textLength() : 0;
   const hidesChapter = async () => before > 0 && await textLength() < before * 0.5;
   for (const style of styles) {
@@ -366,33 +372,48 @@ async function exportChapter(slot, {chapter, webp}) {
    if (kept.length) applied.push({css: kept.join('\n')});
   }
   job.skippedStyles = skippedStyles;
-  const extract = readerMode => rpc(slot, 'extract', [{jobId, webp, includeStyle: settings.includeStyle, readerMode, appliedStyles: applied}], 0);
-  let capture = await extract(settings.readerMode);
-  job.lastBeat = Date.now();
-  if (!capture || capture.dreamyLocalCapture !== true) throw Error('This page could not be read for exporting.');
-  if (!capture.hasContent) throw Error(`Chapter ${chapter} had no readable content. Nothing was saved.`);
-  // The saved copy must hold the chapter's text. If it lost most of it, look
-  // again after a moment (the page may still have been rebuilding itself),
-  // then try Reader mode, and never write a near-empty book.
-  const short = (result, onPage) => onPage > 200 && Number.isSafeInteger(result?.textLength) && result.textLength < onPage * 0.5;
-  let onPage = await textLength().catch(() => 0);
+  const extract = options => rpc(slot, 'extract', [{jobId, webp, includeStyle: settings.includeStyle, appliedStyles: applied, ...options}], 0);
+  const take = async options => {
+   const result = await extract(options);
+   job.lastBeat = Date.now();
+   if (!result || result.dreamyLocalCapture !== true) throw Error('This page could not be read for exporting.');
+   // Test hook: pretend the ordinary capture lost the text.
+   if (TEST && process.env.DREAMY_TEST_BREAK === '1' && !options.articleOnly) result.textLength = 0;
+   return result;
+  };
+  // The saved copy must hold the chapter's text. The text on the page is
+  // measured from the chapter box itself (drawn or not). If the capture holds
+  // under half of it, capture again: after a moment, with Reader mode, and
+  // finally from the chapter box alone with no visibility pruning. Only if
+  // that fails is the chapter not saved.
+  let onPage = await totalText();
+  const short = result => onPage >= 80 && Number.isSafeInteger(result?.textLength) && result.textLength < onPage * 0.5;
+  let capture = await take({readerMode: settings.readerMode});
+  if (!capture.hasContent && onPage <= 200) throw Error(`Chapter ${chapter} had no readable content. Nothing was saved.`);
   const attempts = [];
-  for (const readerMode of [settings.readerMode, settings.readerMode, true]) {
-   if (!short(capture, onPage)) break;
-   attempts.push(`${readerMode ? 'reader' : 'full page'}: ${capture.textLength}/${onPage}`);
-   await sleep(1000);
-   job.lastBeat = Date.now();
-   onPage = await textLength().catch(() => 0);
-   const retry = await extract(readerMode);
-   job.lastBeat = Date.now();
-   if (retry && retry.dreamyLocalCapture === true && retry.hasContent) {
+  let fallback = null;
+  const ladder = [
+   ['again after a moment', {readerMode: settings.readerMode}, 1000],
+   ['Reader mode', {readerMode: true}, 0],
+   ['chapter box only', {articleOnly: true}, 0]
+  ];
+  for (const [label, options, wait] of ladder) {
+   if (!short(capture)) break;
+   attempts.push(`${settings.readerMode ? 'reader' : 'full page'}${attempts.length ? ` (${attempts.length + 1})` : ''}: ${capture.textLength}/${onPage}`);
+   if (!fallback) fallback = {first: label, report: await writeDiagnostic(slot, chapter, {attempts: [...attempts], capture: {textLength: capture.textLength}, onPage, skippedStyles}).catch(() => null)};
+   if (wait) await sleep(wait);
+   onPage = await totalText();
+   const retry = await take(options);
+   if (retry.hasContent || retry.textLength > 0) {
     capture = retry;
-    if (readerMode && !settings.readerMode && !short(retry, onPage)) job.usedReaderMode = true;
+    fallback.used = label;
    }
   }
-  if (short(capture, onPage)) {
-   const report = await writeDiagnostic(slot, chapter, {attempts, capture: {textLength: capture.textLength}, onPage}).catch(() => null);
-   throw Error(`Chapter ${chapter}: the saved copy would hold only ${capture.textLength} of about ${onPage} characters of chapter text, so it was not saved.${report ? ` A report for fixing this was written to ${report}. Please send it.` : ''}`);
+  if (short(capture)) {
+   throw Error(`Chapter ${chapter}: the saved copy would hold only ${capture.textLength} of about ${onPage} characters of chapter text, so it was not saved.${fallback?.report ? ` A report for fixing this was written to ${fallback.report}. Please send it.` : ''}`);
+  }
+  if (fallback) {
+   job.notes = [`Chapter ${chapter}: the first capture lost its text; saved using “${fallback.used}”${fallback.report ? `. Report: ${fallback.report}` : ''}`];
   }
   const dropped = describeDroppedImages(capture.droppedImages);
   if (dropped) throw Error(`${dropped} The run stopped without exporting or advancing. Check the images and try again.`);
@@ -404,12 +425,18 @@ async function exportChapter(slot, {chapter, webp}) {
   if (!outcome) throw Error('The EPUB was built but Electron never started saving it.');
   if (outcome.state !== 'completed') throw Error(`The file could not be saved (${outcome.state}).`);
   const info = done.file || {};
+  // Last check: the finished book must hold real text.
+  if (onPage >= 80 && Number.isSafeInteger(info.wordCount) && info.wordCount * 6 < onPage * 0.3) {
+   try {fs.unlinkSync(outcome.path);} catch {}
+   const report = await writeDiagnostic(slot, chapter, {attempts: ['built book'], onPage, wordCount: info.wordCount}).catch(() => null);
+   throw Error(`Chapter ${chapter}: the finished book held only ${info.wordCount} words, so it was removed.${report ? ` A report was written to ${report}. Please send it.` : ''}`);
+  }
   let size;
   try {size = fs.statSync(outcome.path).size;} catch {throw Error('The saved file is missing.');}
   if (Number.isSafeInteger(info.sizeBytes) && info.sizeBytes !== size) {
    throw Error(`The saved file is ${size} bytes but ${info.sizeBytes} were built. It may be incomplete.`);
   }
-  return {...info, sizeBytes: Number.isSafeInteger(info.sizeBytes) ? info.sizeBytes : size, filename: path.basename(outcome.path), path: outcome.path, skippedStyles: [...(job.skippedStyles || []), ...(job.usedReaderMode ? ['Full-page capture (Reader mode used instead)'] : [])]};
+  return {...info, sizeBytes: Number.isSafeInteger(info.sizeBytes) ? info.sizeBytes : size, filename: path.basename(outcome.path), path: outcome.path, skippedStyles: job.skippedStyles || [], notes: job.notes || []};
  })();
  try {
   return await Promise.race([work, stalled]);

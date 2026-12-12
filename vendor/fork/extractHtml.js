@@ -469,7 +469,7 @@ function readVisibilityAndCss(state, includeStyle, appliedStyles) {
         if (mathMLTags.indexOf(elem.tagName.toLowerCase()) > -1) {
             return;
         }
-        if (!isElementVisible(elem)) {
+        if (!state.keepHidden && !isElementVisible(elem)) {
             getMark(state, elem).hidden = true;
         }
     });
@@ -479,8 +479,9 @@ function readVisibilityAndCss(state, includeStyle, appliedStyles) {
     }
 }
 
-function readLivePage(includeStyle, appliedStyles, styleSnapshot) {
+function readLivePage(includeStyle, appliedStyles, styleSnapshot, keepHidden) {
     let state = newReadState();
+    state.keepHidden = !!keepHidden;
     state.styleSnapshot = !!styleSnapshot;
     try {
         readIFrames(state);
@@ -1357,7 +1358,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     // rewrite it while the images download
     let pageMetadata = readPageMetadata();
 
-    let state = readLivePage(request.includeStyle, request.appliedStyles, request.styleSnapshot);
+    let state = readLivePage(request.dreamyArticleOnly ? false : request.includeStyle, request.appliedStyles, request.styleSnapshot, request.dreamyArticleOnly);
     try {
         // clone while the markers are still on the live elements
         let clones = [];
@@ -1366,12 +1367,14 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             // has already said what the content is, and Range.cloneContents()
             // yields a fragment rather than the document Readability needs.
             // The background only ever sets the flag for an 'extract-page'.
-            let readable = request.readerMode ? extractReadableContent(state) : null;
+            let chapterBox = request.dreamyArticleOnly ?
+                document.querySelector('article.chapter-content, .chapter-content') : null;
+            let readable = request.readerMode && !chapterBox ? extractReadableContent(state) : null;
             // Falling back is right - refusing to save the page because it is not
             // an article would be worse - but doing it silently would make the
             // checkbox look like it does nothing.
             readerModeFailed = !!request.readerMode && !readable;
-            clones.push(readable || document.body.cloneNode(true));
+            clones.push(readable || (chapterBox ? chapterBox.cloneNode(true) : document.body.cloneNode(true)));
         } else {
             clones = getSelectedNodes();
         }
@@ -1387,6 +1390,26 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     } finally {
         // clearLiveMarks is idempotent - this is the path where cloning threw
         clearLiveMarks(state);
+    }
+
+    // Dreamy desktop, last resort: a capture of the chapter box alone, with no
+    // visibility pruning. If even that parses to far less text than the box
+    // holds, the text goes in as plain paragraphs rather than being lost.
+    if (request.dreamyArticleOnly && request.type === 'extract-page') {
+        try {
+            let box = document.querySelector('article.chapter-content, .chapter-content');
+            if (box) {
+                let want = (box.textContent || '').replace(/[\u200b-\u200d\ufeff]/g, '').replace(/\s+/g, ' ').trim().length;
+                let have = tmpContent.replace(/<[^>]*>/g, ' ').replace(/&[a-z#0-9]+;/gi, ' ').replace(/\s+/g, ' ').trim().length;
+                if (want > 0 && have < want * 0.5) {
+                    let lines = (box.innerText || box.textContent || '').split(/\n+/)
+                        .map((line) => line.replace(/[\u200b-\u200d\ufeff]/g, '').trim()).filter(Boolean);
+                    tmpContent = '<div>' + lines.map((line) => '<p>' + escapeXMLText(line) + '</p>').join('') + '</div>';
+                }
+            }
+        } catch (e) {
+            console.log('Error:', e);
+        }
     }
 
     tmpGlobalContent = tmpContent

@@ -21,7 +21,7 @@ const mock = require('./mock-site.js');
  const child = spawn(electron, ['.', '--no-sandbox'], {
   cwd: path.join(__dirname, '..'), stdio: options.verbose ? 'inherit' : 'ignore',
   env: {...process.env, DREAMY_TEST: '1', DREAMY_TEST_PORT: String(site.port), DREAMY_TEST_OUT: out,
-   DREAMY_TEST_USERDATA: path.join(tmp, 'userdata'), ...(options.shots ? {DREAMY_TEST_SHOTS: options.shots} : {}), DREAMY_TEST_RUN: JSON.stringify(config), ELECTRON_DISABLE_SECURITY_WARNINGS: '1'}
+   DREAMY_TEST_USERDATA: path.join(tmp, 'userdata'), ...(options.shots ? {DREAMY_TEST_SHOTS: options.shots} : {}), DREAMY_TEST_RUN: JSON.stringify(config), ...(options.breakCapture ? {DREAMY_TEST_BREAK: '1'} : {}), ELECTRON_DISABLE_SECURITY_WARNINGS: '1'}
  });
  const timer = setTimeout(() => child.kill(), options.timeoutMs || 180000);
  child.on('exit', () => {

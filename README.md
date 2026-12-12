@@ -52,20 +52,9 @@ Chapters are styled the way Save as eBook — Dreamy Personal styles them. The a
 
 ## Chapters that lose their text
 
-Before an EPUB is written, the app checks that it holds at least half of the chapter text shown on the page. If not, it waits a second and captures again (twice), then tries Reader mode. If the text is still missing, the run stops instead of saving a near-empty book, and a report (`_reports/chapter-N-….json`: the page's markup and how the boxes around the chapter are displayed) is written to the save folder. **File > Save page report** writes the same report for the page you are looking at.
+Before an EPUB is written, the app compares what was captured with the text in the chapter box on the page (measured whether or not it is drawn). If the capture holds under half of it, the app captures again: after a second, with Reader mode, and finally from the chapter box alone with no visibility pruning (plain paragraphs if even that fails). The run summary says how many chapters needed this. Only if all of that fails is the chapter not saved. A finished EPUB with almost no words is deleted rather than kept.
 
-
-
-Version 2.0 works on several chapters at the same time. Each one gets its own hidden page that loads it, waits for the text and images, and builds and writes its EPUB, independently of the others.
-
-- **Chapters at once**: 1 to 8, default 4. More is faster until your connection or the site becomes the limit; each page uses roughly 150–300 MB of memory.
-- **Skip ads and trackers while saving** (on by default): advertising, analytics and video requests are not loaded in the pages used for saving. Ordinary browsing is unaffected.
-- A chapter no longer waits for the whole page (ads, analytics) to finish loading. The readiness checks decide when the chapter itself is complete.
-- Results appear in the sidebar in chapter order, whatever order they finish in.
-
-Against the local mock site used by the tests (slow ad script, 0.6 s page, 0.4 s images), 8 chapters took 35 s in 1.14 Standard, 23 s in 1.14 Turbo, and 6.4 s in 2.0 with 4 at once. 24 chapters with 8 at once took 13 s. Real times depend on the site and your connection.
-
-What stays the same: every chapter still gets the full readiness check (text, every image decoded, content unchanged for 700 ms, a second check just before capture). In **Current chapter + last**, a chapter is only exported once every chapter before it is known to be available, so the run still ends at a locked or missing chapter or at "No next chapter", as before. The site may record visits to chapters that were loaded ahead, even if you stop early.
+When a capture comes up short, one report per run (`_reports/chapter-N-….json`: the page's markup, how the boxes around the chapter are displayed, window and visibility state) is written to the save folder. **File > Save page report** writes the same report for the page you are looking at.
 
 ## Tests
 

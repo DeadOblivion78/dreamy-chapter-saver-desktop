@@ -58,6 +58,7 @@ function loadSettings() {
  }
  settings.includeStyle = settings.includeStyle === true;
  settings.readerMode = settings.readerMode === true;
+ settings.shortTitles = settings.shortTitles !== false;
  if (typeof settings.outDir !== 'string' || !settings.outDir) {
   settings.outDir = path.join(app.getPath('downloads'), 'Dreamy Chapters');
  }
@@ -76,7 +77,7 @@ function bundle() {
  if (scriptBundle) return scriptBundle;
  const read = file => fs.readFileSync(path.join(__dirname, file), 'utf8');
  const files = [
-  'vendor/fork/dreamy-cleanup.js', 'vendor/fork/dreamy-capture.js', 'vendor/fork/dreamy-webp.js',
+  'lib/title.js', 'vendor/fork/dreamy-cleanup.js', 'vendor/fork/dreamy-capture.js', 'vendor/fork/dreamy-webp.js',
   'vendor/fork/jszip.js', 'vendor/fork/readability.js', 'vendor/fork/utils.js',
   'vendor/fork/cssSanitizer.js', 'vendor/fork/sanitizeHtml.js', 'vendor/fork/extractHtml.js',
   'vendor/fork/saveEbook.js', 'vendor/companion/assets.js', 'vendor/companion/chapter-jumps.js',
@@ -315,7 +316,7 @@ async function exportChapter(slot, {chapter, webp}) {
     applied.push({css: style.css});
    } catch {}
   }
-  const capture = await rpc(slot, 'extract', [{jobId, webp, includeStyle: settings.includeStyle, readerMode: settings.readerMode, appliedStyles: applied}], 0);
+  const capture = await rpc(slot, 'extract', [{jobId, webp, includeStyle: settings.includeStyle, readerMode: settings.readerMode, shortTitles: settings.shortTitles, appliedStyles: applied}], 0);
   job.lastBeat = Date.now();
   if (!capture || capture.dreamyLocalCapture !== true) throw Error('This page could not be read for exporting.');
   if (!capture.hasContent) throw Error(`Chapter ${chapter} had no readable content. Nothing was saved.`);
@@ -393,7 +394,7 @@ function selectionInput(m) {
 }
 
 function styleState() {
- return {styles: Styles.summary(settings.styleLibrary), includeStyle: settings.includeStyle, readerMode: settings.readerMode};
+ return {styles: Styles.summary(settings.styleLibrary), includeStyle: settings.includeStyle, readerMode: settings.readerMode, shortTitles: settings.shortTitles};
 }
 
 function registerPanelIpc() {
@@ -416,6 +417,7 @@ function registerPanelIpc() {
   if (runner.current()?.status === 'running') throw Error('Change styles after the run.');
   if (options && typeof options.includeStyle === 'boolean') settings.includeStyle = options.includeStyle;
   if (options && typeof options.readerMode === 'boolean') settings.readerMode = options.readerMode;
+  if (options && typeof options.shortTitles === 'boolean') settings.shortTitles = options.shortTitles;
   saveSettings();
   return styleState();
  }));

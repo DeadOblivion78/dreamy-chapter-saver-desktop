@@ -1402,7 +1402,9 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             tmpGlobalContent = optimized.content;
             styleFile = optimized.style;
         }
-        let tmpTitle = getPageTitle(document.title);
+        // Dreamy desktop: optionally shortened to "Chapter N: ..." - see lib/title.js
+        let tmpTitle = getPageTitle(request.dreamyShortTitles && typeof DreamyTitle === 'object' ?
+                                    DreamyTitle.shorten(document.title) : document.title);
         result = {
             url: getPageUrl(tmpTitle),
             title: tmpTitle,

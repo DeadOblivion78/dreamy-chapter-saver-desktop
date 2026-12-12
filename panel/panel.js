@@ -154,8 +154,9 @@ function renderStyles(state) {
  el('styles-count').textContent=`· ${on} of ${state.styles.length} on`;
  el('include-style').checked=!!state.includeStyle;
  el('reader-mode').checked=!!state.readerMode;
+ el('short-titles').checked=state.shortTitles!==false;
 }
-for(const [id,key] of [['include-style','includeStyle'],['reader-mode','readerMode']]) {
+for(const [id,key] of [['include-style','includeStyle'],['reader-mode','readerMode'],['short-titles','shortTitles']]) {
  el(id).addEventListener('change',async()=>{
   const result=await dreamyApp.styleOptions({[key]:el(id).checked});
   if(result?.error) el('styles-note').textContent=result.error; else renderStyles(result);

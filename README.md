@@ -40,6 +40,10 @@ Chapters are styled the way Save as eBook — Dreamy Personal styles them. The a
 - **Page styles** in the sidebar lets you switch single styles on or off, **Import styles…** loads another export from the extension (it replaces the current set), and **Reset to defaults** goes back to the shipped set.
 - **Keep the page's colours and fonts** and **Reader mode** are the same two switches as in the extension's popup. Both are off by default, as in a fresh install.
 
+## Chapter titles
+
+With **Shorten titles to "Chapter …"** on (the default), the series name and " - Dreamy Translations" are dropped from each chapter's title. "Climbing the Tower with 13 Mythic Traits - Chapter 1: Too Many Mythic-Rank Traits (1) - Dreamy Translations" becomes "Chapter 1: Too Many Mythic-Rank Traits (1)" in the chapter heading, the table of contents, the book title and the file name (`Chapter 1_ Too Many Mythic-Rank Traits (1).epub`). Turn it off for the full page title.
+
 ## Speed
 
 Version 2.0 works on several chapters at the same time. Each one gets its own hidden page that loads it, waits for the text and images, and builds and writes its EPUB, independently of the others.

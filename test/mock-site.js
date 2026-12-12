@@ -43,7 +43,7 @@ function start({key, cert, port = 0, last = 12, pageDelay = 600, renderDelay = 5
    const paragraphs = Array.from({length: 40}, (_, i) => `<p>Chapter ${n}, paragraph ${i + 1}. The quick brown fox jumps over the lazy dog.</p>`).join('');
    const content = `<h2>Chapter ${n}</h2>${paragraphs}<p><img src="/img/${n}-1.png" width="64" height="64" alt=""></p><p><img src="/img/${n}-2.png" width="64" height="64" alt=""></p>`;
    const next = n >= last ? `<div class="next"><span>Next</span> <span>No next chapter</span></div>` : `<a class="next" href="/novel/${m[1]}/chapter/${n + 1}">Next chapter ${n + 1}</a>`;
-   const html = `<!doctype html><html><head><title>Chapter ${n}</title><script async src="https://www.googletagmanager.com/gtag/js?id=x"></script><script async src="/tracker.js"></script></head><body><nav class="site-nav">SITE-NAV-TEXT</nav><main><article class="chapter-content"></article>${next}<section id="comments" class="comments">COMMENTS-TEXT</section></main><footer>FOOTER-TEXT</footer>
+   const html = `<!doctype html><html><head><title>Test Novel With A Chapter 9 Name - Chapter ${n}: The Title Of ${n} (1) - Dreamy Translations</title><script async src="https://www.googletagmanager.com/gtag/js?id=x"></script><script async src="/tracker.js"></script></head><body><nav class="site-nav">SITE-NAV-TEXT</nav><main><article class="chapter-content"></article>${next}<section id="comments" class="comments">COMMENTS-TEXT</section></main><footer>FOOTER-TEXT</footer>
 <script>setTimeout(()=>{document.querySelector('.chapter-content').innerHTML=${JSON.stringify(content)};},${renderDelay});</script></body></html>`;
    return send(200, 'text/html', html, pageDelay);
   }

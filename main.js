@@ -66,6 +66,7 @@ function loadSettings() {
   settings.readerModeDefaultOn = true;
  }
  settings.readerMode = settings.readerMode === true;
+ settings.stopOnEmpty = settings.stopOnEmpty !== false;
  // Where the short "Chapter N: ..." title is used. 2.2.0 had one switch.
  const allShort = settings.shortTitles !== false;
  const titles = settings.titles && typeof settings.titles === 'object' ? settings.titles : {};
@@ -211,6 +212,18 @@ async function load(slot, url, options = {}) {
  if (!arrived || arrived === 'loaded') {
   throw Error('The chapter page did not load as expected. It may need a sign-in or a check from the site; finish it in the window, then start again.');
  }
+}
+
+// Finishes the move of streamed page content into place, for a page that is not
+// being painted. React's own function does the move ($RV, with its queue $RB);
+// this only calls it, from the page's main world.
+const REVEAL = `(() => {try {
+ if (Array.isArray(window.$RB) && window.$RB.length && typeof window.$RV === 'function') {window.$RV(window.$RB); return 'revealed';}
+ return 'nothing pending';
+} catch (error) {return 'failed: ' + error;}})()`;
+async function reveal(slot) {
+ if (slot.wc.isDestroyed()) return 'gone';
+ try {return await slot.wc.executeJavaScript(REVEAL, false);} catch (error) {return 'failed: ' + error.message;}
 }
 
 // ---- talking to the pages ---------------------------------------------------
@@ -386,6 +399,14 @@ async function exportChapter(slot, {chapter, webp}) {
   // under half of it, capture again: after a moment, with Reader mode, and
   // finally from the chapter box alone with no visibility pruning. Only if
   // that fails is the chapter not saved.
+  // The chapter must be on screen, not parked in a hidden box.
+  for (let i = 0; i < 40; i++) {
+   const state = await rpc(slot, 'chapterText', [], 15000);
+   if (state?.rendered) break;
+   await reveal(slot);
+   await sleep(250);
+   job.lastBeat = Date.now();
+  }
   let onPage = await totalText();
   const short = result => onPage >= 80 && Number.isSafeInteger(result?.textLength) && result.textLength < onPage * 0.5;
   let capture = await take({readerMode: settings.readerMode});
@@ -426,10 +447,14 @@ async function exportChapter(slot, {chapter, webp}) {
   if (outcome.state !== 'completed') throw Error(`The file could not be saved (${outcome.state}).`);
   const info = done.file || {};
   // Last check: the finished book must hold real text.
-  if (onPage >= 80 && Number.isSafeInteger(info.wordCount) && info.wordCount * 6 < onPage * 0.3) {
+  // Nothing under 30 words is kept as a finished chapter (unless that check is
+  // switched off), and nothing that holds far fewer words than its page.
+  const tooFew = Number.isSafeInteger(info.wordCount) &&
+   ((settings.stopOnEmpty && info.wordCount < 30) || (onPage >= 80 && info.wordCount * 6 < onPage * 0.3));
+  if (tooFew) {
    try {fs.unlinkSync(outcome.path);} catch {}
    const report = await writeDiagnostic(slot, chapter, {attempts: ['built book'], onPage, wordCount: info.wordCount}).catch(() => null);
-   throw Error(`Chapter ${chapter}: the finished book held only ${info.wordCount} words, so it was removed.${report ? ` A report was written to ${report}. Please send it.` : ''}`);
+   throw Error(`Chapter ${chapter}: the finished book held only ${info.wordCount} words, so it was removed and the run stopped. (If the chapter really is that short, turn off “Stop if a chapter has under 30 words” under Page styles.)${report ? ` A report was written to ${report}. Please send it.` : ''}`);
   }
   let size;
   try {size = fs.statSync(outcome.path).size;} catch {throw Error('The saved file is missing.');}
@@ -459,6 +484,7 @@ const runner = createRunner({
  load,
  rpc,
  exportChapter,
+ reveal,
  runSlots: list => {runPageIds = new Set(list.map(slot => slot.wc.id));},
  publish: run => {
   lastRun = run;
@@ -495,7 +521,7 @@ function selectionInput(m) {
 }
 
 function styleState() {
- return {styles: Styles.summary(settings.styleLibrary), includeStyle: settings.includeStyle, readerMode: settings.readerMode, titles: settings.titles};
+ return {styles: Styles.summary(settings.styleLibrary), includeStyle: settings.includeStyle, readerMode: settings.readerMode, stopOnEmpty: settings.stopOnEmpty, titles: settings.titles};
 }
 
 function registerPanelIpc() {
@@ -518,6 +544,7 @@ function registerPanelIpc() {
   if (runner.current()?.status === 'running') throw Error('Change styles after the run.');
   if (options && typeof options.includeStyle === 'boolean') settings.includeStyle = options.includeStyle;
   if (options && typeof options.readerMode === 'boolean') settings.readerMode = options.readerMode;
+  if (options && typeof options.stopOnEmpty === 'boolean') settings.stopOnEmpty = options.stopOnEmpty;
   if (options && options.titles && typeof options.titles === 'object') {
    for (const place of TITLE_PLACES) if (typeof options.titles[place] === 'boolean') settings.titles[place] = options.titles[place];
   }

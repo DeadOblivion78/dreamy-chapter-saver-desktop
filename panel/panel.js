@@ -154,6 +154,7 @@ function renderStyles(state) {
  el('styles-count').textContent=`· ${on} of ${state.styles.length} on`;
  el('include-style').checked=!!state.includeStyle;
  el('reader-mode').checked=!!state.readerMode;
+ el('stop-empty').checked=state.stopOnEmpty!==false;
  if(state.titles) {
   for(const place of titlePlaces) el('title-'+place).checked=state.titles[place]!==false;
   const on=titlePlaces.filter(place=>state.titles[place]!==false).length;
@@ -168,7 +169,7 @@ for(const place of titlePlaces) {
   else renderStyles(result);
  });
 }
-for(const [id,key] of [['include-style','includeStyle'],['reader-mode','readerMode']]) {
+for(const [id,key] of [['include-style','includeStyle'],['reader-mode','readerMode'],['stop-empty','stopOnEmpty']]) {
  el(id).addEventListener('change',async()=>{
   const result=await dreamyApp.styleOptions({[key]:el(id).checked});
   if(result?.error) el('styles-note').textContent=result.error; else renderStyles(result);

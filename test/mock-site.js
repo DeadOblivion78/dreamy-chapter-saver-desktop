@@ -23,7 +23,11 @@ function png(seed) {
  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
-function start({key, cert, port = 0, last = 12, pageDelay = 600, renderDelay = 500, imageDelay = 400, locked = [], gridLayout = [], contentsLayout = [], hiddenBoxes = []}) {
+function start({key, cert, port = 0, last = 12, pageDelay = 600, renderDelay = 500, imageDelay = 400, locked = [], gridLayout = [], contentsLayout = [], hiddenBoxes = [], streaming = [], tinyChapters = []}) {
+ // The page scripts React's streaming renderer emits ($RB/$RV/$RC, copied from
+ // a real page): the chapter arrives in a hidden box and is moved into place
+ // from a requestAnimationFrame callback.
+ const reactStream = require('node:fs').readFileSync(require('node:path').join(__dirname, 'react-stream.js.txt'), 'utf8');
  const visits = [];
  const server = https.createServer({key, cert}, (req, res) => {
   const url = new URL(req.url, 'https://dreamy-translations.com');
@@ -40,9 +44,16 @@ function start({key, cert, port = 0, last = 12, pageDelay = 600, renderDelay = 5
    const n = Number(m[2]);
    if (locked.includes(n)) return send(402, 'text/html', `<!doctype html><title>Locked</title><main><h1>Chapter locked</h1><p>Unlock this chapter to continue reading.</p></main>`, pageDelay);
    if (n > last) return send(404, 'text/html', `<!doctype html><title>404</title><main><h1>404</h1><p>This page could not be found.</p></main>`, pageDelay);
-   const paragraphs = Array.from({length: 40}, (_, i) => `<p>Chapter ${n}, paragraph ${i + 1}. The quick brown fox jumps over the lazy dog.</p>`).join('');
+   const paragraphs = tinyChapters.includes(n) ? `<p>${'a'.repeat(120)}</p>` :
+    Array.from({length: 40}, (_, i) => `<p>Chapter ${n}, paragraph ${i + 1}. The quick brown fox jumps over the lazy dog.</p>`).join('');
    const content = `<h2>Chapter ${n}</h2>${paragraphs}<p><img src="/img/${n}-1.png" width="64" height="64" alt=""></p><p><img src="/img/${n}-2.png" width="64" height="64" alt=""></p>`;
    const next = n >= last ? `<div class="next"><span>Next</span> <span>No next chapter</span></div>` : `<a class="next" href="/novel/${m[1]}/chapter/${n + 1}">Next chapter ${n + 1}</a>`;
+   if (streaming.includes(n)) {
+    const body = `<nav class="site-nav">SITE-NAV-TEXT</nav><!--$?--><template id="B:2"></template><div class="skeleton">Loading</div><!--/$-->
+<script>window.requestAnimationFrame=function(){return 0};</script><script>${reactStream}</script>
+<div hidden="" id="S:2"><div><main><article class="chapter-content">${content}</article>${next}<section id="comments" class="comments">COMMENTS-TEXT</section></main></div></div><script>$RC("B:2","S:2")</script><footer>FOOTER-TEXT</footer>`;
+    return send(200, 'text/html', `<!doctype html><html><head><title>Test Novel With A Chapter 9 Name - Chapter ${n}: The Title Of ${n} (1) - Dreamy Translations</title></head><body>${body}</body></html>`, pageDelay);
+   }
    const html = `<!doctype html><html><head><title>Test Novel With A Chapter 9 Name - Chapter ${n}: The Title Of ${n} (1) - Dreamy Translations</title><script async src="https://www.googletagmanager.com/gtag/js?id=x"></script><script async src="/tracker.js"></script></head><body><nav class="site-nav">SITE-NAV-TEXT</nav>${gridLayout.includes(n) ? '<div class="grid">' : contentsLayout.includes(n) ? '<div style="display:contents">' : '<div>'}<main><article class="chapter-content"${hiddenBoxes.includes(n) ? ' style="content-visibility:hidden"' : ''}></article>${next}<section id="comments" class="comments">COMMENTS-TEXT</section></main></div><footer>FOOTER-TEXT</footer>
 <script>setTimeout(()=>{document.querySelector('.chapter-content').innerHTML=${JSON.stringify(content)};},${renderDelay});</script></body></html>`;
    return send(200, 'text/html', html, pageDelay);

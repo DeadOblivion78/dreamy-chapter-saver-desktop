@@ -52,9 +52,13 @@ Chapters are styled the way Save as eBook — Dreamy Personal styles them. The a
 
 ## Chapters that lose their text
 
-Before an EPUB is written, the app compares what was captured with the text in the chapter box on the page (measured whether or not it is drawn). If the capture holds under half of it, the app captures again: after a second, with Reader mode, and finally from the chapter box alone with no visibility pruning (plain paragraphs if even that fails). The run summary says how many chapters needed this. Only if all of that fails is the chapter not saved. A finished EPUB with almost no words is deleted rather than kept.
+**Cause found in 2.6.** The site streams each chapter into a hidden box and moves it into place from a `requestAnimationFrame` callback. The app's extra pages (used to work on several chapters at once) are not painted, so that callback never ran: the chapter text sat in the page, readable by script but not displayed, and the capture saw an empty page. The app now treats text in a hidden box as not ready and finishes the move itself by calling the page's own reveal function (`$RV`), then captures once the chapter is on screen and unchanged for 700 ms.
 
-When a capture comes up short, one report per run (`_reports/chapter-N-….json`: the page's markup, how the boxes around the chapter are displayed, window and visibility state) is written to the save folder. **File > Save page report** writes the same report for the page you are looking at.
+Safety nets, in case something else goes wrong:
+
+- Before an EPUB is written, the app compares what was captured with the text in the chapter box on the page. If the capture holds under half of it, the app captures again (after a second, with Reader mode, and finally from the chapter box alone) and the run summary says so.
+- A finished EPUB under 30 words, or with far fewer words than its page, is deleted and the run stops. Turn off **Stop if a chapter has under 30 words** under Page styles if you have real chapters that short.
+- When a capture comes up short, one report per run (`_reports/chapter-N-….json`) is written to the save folder. **File > Save page report** writes the same report for the page you are looking at.
 
 ## Tests
 

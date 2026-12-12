@@ -187,6 +187,82 @@ el('reset-styles').addEventListener('click',async()=>{
  renderStyles(result);
  el('styles-note').textContent='Back to the styles this app shipped with.';
 });
+// ---- shorten titles in existing EPUBs ----
+let epubBusy=false;
+function plural(n,word) {return `${n} ${word}${n===1?'':'s'}`;}
+async function epubPreviewNow() {
+ el('epub-result').textContent='';
+ el('epub-summary').textContent='Checking…';
+ el('epub-examples').replaceChildren();
+ const preview=await dreamyApp.epubPreview();
+ if(preview?.error) {el('epub-summary').textContent=preview.error;return;}
+ const bits=[`${preview.willChange} of ${plural(preview.total,'EPUB')} would change`];
+ if(preview.unchanged) bits.push(`${preview.unchanged} already fine`);
+ if(preview.failedCount) bits.push(`${preview.failedCount} could not be read`);
+ el('epub-summary').textContent=bits.join(' · ')+'.';
+ el('epub-examples').replaceChildren(...preview.examples.map(example=>{
+  const item=document.createElement('li');
+  const before=document.createElement('span');before.textContent=example.before;
+  const arrow=document.createTextNode(' → ');
+  const after=document.createElement('b');after.textContent=example.after;
+  item.append(before,arrow,after);
+  if(example.fileAfter!==example.fileBefore) {
+   const file=document.createElement('div');file.textContent='File: '+example.fileAfter;item.append(file);
+  }
+  return item;
+ }));
+ el('epub-apply').disabled=preview.willChange===0;
+}
+async function epubFound(found) {
+ if(!found || found.cancelled) return;
+ if(found.error) {el('epub-result').textContent=found.error;return;}
+ el('epub-section').open=true;
+ el('epub-count').textContent=found.count?`· ${plural(found.count,'EPUB')} chosen`:'';
+ el('epub-found').hidden=found.count===0;
+ el('epub-folder').textContent='Copies go to: '+found.folder;
+ if(found.count===0) {el('epub-result').textContent='No EPUB files found there.';return;}
+ await epubPreviewNow();
+}
+el('epub-pick').addEventListener('click',async()=>epubFound(await dreamyApp.epubPickFiles()));
+el('epub-scan').addEventListener('click',async()=>epubFound(await dreamyApp.epubPickFolder()));
+for(const type of ['dragenter','dragover']) document.addEventListener(type,event=>{
+ if(!event.dataTransfer?.types?.includes('Files')) return;
+ event.preventDefault();el('epub-drop').classList.add('over');
+});
+for(const type of ['dragleave','dragend']) document.addEventListener(type,event=>{
+ if(event.relatedTarget===null || type==='dragend') el('epub-drop').classList.remove('over');
+});
+document.addEventListener('drop',async event=>{
+ event.preventDefault();el('epub-drop').classList.remove('over');
+ const paths=dreamyApp.pathsFor(event.dataTransfer?.files);
+ if(!paths.length) {el('epub-section').open=true;el('epub-result').textContent='Could not read the dropped items. Use Choose EPUBs… instead.';return;}
+ await epubFound(await dreamyApp.epubCollect(paths));
+});
+dreamyApp.onEpubProgress(({done,total})=>{if(epubBusy) el('epub-result').textContent=`Working… ${done} of ${total}`;});
+el('epub-apply').addEventListener('click',async()=>{
+ if(epubBusy) return;
+ const mode=document.querySelector('input[name="epub-mode"]:checked').value;
+ epubBusy=true;el('epub-apply').disabled=true;el('epub-result').textContent='Working…';
+ try {
+  const result=await dreamyApp.epubApply(mode);
+  if(result?.cancelled) {el('epub-result').textContent='Cancelled. Nothing was changed.';}
+  else if(result?.error) {el('epub-result').textContent=result.error;}
+  else {
+   const bits=[`${plural(result.converted,'EPUB')} ${mode==='copy'?'saved as copies':'updated'}`];
+   if(result.unchanged) bits.push(`${result.unchanged} left as they were`);
+   if(result.failedCount) bits.push(`${result.failedCount} failed (${result.failed.slice(0,3).map(item=>item.name+': '+item.error).join('; ')})`);
+   el('epub-result').textContent=bits.join(' · ')+'.';
+   if(mode==='replace') {el('epub-found').hidden=true;el('epub-count').textContent='';}
+  }
+ } catch(error) {el('epub-result').textContent=error.message;}
+ finally {epubBusy=false;el('epub-apply').disabled=false;}
+});
+el('epub-open').addEventListener('click',()=>dreamyApp.epubOpenFolder());
+// Changing a titles switch changes what the preview says.
+for(const place of ['fileName','heading','toc','bookTitle']) el('title-'+place).addEventListener('change',()=>{
+ if(!el('epub-found').hidden && !epubBusy) setTimeout(epubPreviewNow,150);
+});
+
 (async()=>{
  const state=await dreamyApp.state();
  renderStyles(state);

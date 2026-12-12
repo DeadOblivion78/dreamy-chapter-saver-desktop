@@ -60,9 +60,17 @@ Safety nets, in case something else goes wrong:
 - A finished EPUB under 30 words, or with far fewer words than its page, is deleted and the run stops. Turn off **Stop if a chapter has under 30 words** under Page styles if you have real chapters that short.
 - When a capture comes up short, one report per run (`_reports/chapter-N-….json`) is written to the save folder. **File > Save page report** writes the same report for the page you are looking at.
 
+## Shorten titles in EPUBs you already have
+
+Open **Shorten titles in existing EPUBs** in the sidebar, then drop EPUB files or folders on the box, or use **Choose EPUBs…** or **Scan folder…** (subfolders are included). The app shows how many books would change and a few before/after examples, and applies the same four switches as above, so nothing is downloaded again. Only the title text in the places you switch on is edited; the chapter text, images and styling are not touched.
+
+- **Save copies in a new folder** (default): the originals stay as they are. Copies go to `Shortened titles` inside your save folder.
+- **Replace the originals**: rewrites each changed EPUB in place (and renames it if "File name" is on). The app asks you to confirm first, and this cannot be undone.
+- Books that are already short are left alone, so it is safe to run twice. A book that cannot be read is reported and skipped.
+
 ## Tests
 
-`npm test` (under `xvfb-run` on Linux) runs the app against a local mock of the site: ranges, custom lists, "current + last" ending at the last or a locked chapter, stop, Escape and manual navigation.
+`npm test` (under `xvfb-run` on Linux) runs the app against a local mock of the site: ranges, custom lists, "current + last" ending at the last or a locked chapter, stop, Escape and manual navigation. `xvfb-run -a node test/epub.js` checks the existing-EPUB tool (copies, replace, switches, second run).
 
 ## What changed from the extension
 

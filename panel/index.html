@@ -21,6 +21,20 @@
 <label class="check"><input id="title-toc" type="checkbox" checked>Table of contents</label>
 <label class="check"><input id="title-bookTitle" type="checkbox" checked>Book title shown in your library</label>
 </details>
+<details id="epub-section"><summary>Shorten titles in existing EPUBs <span id="epub-count" class="muted"></span></summary>
+<p class="hint">Applies the “Shorten titles” choices above to EPUBs you already have, without downloading anything again.</p>
+<div id="epub-drop" class="dropzone" tabindex="0">Drop EPUB files or folders here</div>
+<div class="folder-buttons"><button id="epub-pick" type="button">Choose EPUBs…</button><button id="epub-scan" type="button">Scan folder…</button></div>
+<div id="epub-found" hidden>
+<p id="epub-summary" class="hint"></p>
+<ul id="epub-examples" class="epub-examples"></ul>
+<label class="check"><input type="radio" name="epub-mode" value="copy" checked>Save copies in a new folder (keeps the originals)</label>
+<p id="epub-folder" class="hint"></p>
+<label class="check"><input type="radio" name="epub-mode" value="replace">Replace the original files</label>
+<div class="folder-buttons"><button id="epub-apply" type="button" class="primary">Shorten titles</button><button id="epub-open" type="button">Open folder</button></div>
+</div>
+<p id="epub-result" class="hint" role="status"></p>
+</details>
 <div class="folder"><label>Save EPUB files to</label><p id="folder" class="muted"></p><div class="folder-buttons"><button id="choose" type="button">Change…</button><button id="open-folder" type="button">Open folder</button></div></div>
 <details id="styles-section"><summary>Page styles <span id="styles-count" class="muted"></span></summary>
 <p class="hint">Same as Save as eBook's Style Library: enabled styles are put on the page before it is captured, what they hide is left out, and their CSS goes into the EPUB.</p>

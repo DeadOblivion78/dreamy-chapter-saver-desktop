@@ -39,7 +39,7 @@ Chapters are styled the way Save as eBook — Dreamy Personal styles them. The a
 - The app starts with the styles exported from your extension (`styles/default-styles.json`): 12 cleanup styles on, the reading themes off.
 - **Page styles** in the sidebar lets you switch single styles on or off, **Import styles…** loads another export from the extension (it replaces the current set), and **Reset to defaults** goes back to the shipped set.
 - If a style rule would hide the chapter text itself (for example a broad `div.grid` rule that matches the site's chapter layout), that rule is left off for that chapter and the rest of the style still applies. The finished run lists which rules were left off.
-- **Keep the page's colours and fonts** and **Reader mode** are the same two switches as in the extension's popup. Both are off by default, as in a fresh install.
+- **Keep the page's colours and fonts** and **Reader mode** are the same two switches as in the extension's popup. Reader mode is on by default, matching your extension's setting: on Dreamy pages the full-page capture can lose the chapter text, and Readability keeps it. Colours and fonts are off.
 
 ## Chapter titles
 

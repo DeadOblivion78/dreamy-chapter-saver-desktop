@@ -58,6 +58,13 @@ function loadSettings() {
   settings.styleLibrary = {version: 2, entries: []};
  }
  settings.includeStyle = settings.includeStyle === true;
+ // Reader mode is on by default, as in your Save as eBook: on Dreamy pages the
+ // full-page capture can lose the chapter text, Readability does not. Switched
+ // on once for settings saved by earlier versions, which defaulted it off.
+ if (settings.readerModeDefaultOn !== true) {
+  settings.readerMode = true;
+  settings.readerModeDefaultOn = true;
+ }
  settings.readerMode = settings.readerMode === true;
  // Where the short "Chapter N: ..." title is used. 2.2.0 had one switch.
  const allShort = settings.shortTitles !== false;

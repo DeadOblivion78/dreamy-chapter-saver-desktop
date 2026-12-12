@@ -11,6 +11,12 @@ on:
 permissions:
   contents: write
 
+# One run at a time per branch, so two quick pushes cannot both try to create
+# the same release.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     strategy:

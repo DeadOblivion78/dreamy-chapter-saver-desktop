@@ -524,13 +524,64 @@ function selectionInput(m) {
 }
 
 // ---- shortening titles in EPUBs that already exist ---------------------------
-let epubFiles = [];
-const epubFolder = () => path.join(settings.outDir, 'Shortened titles');
-async function epubCollect(paths) {
- const list = (Array.isArray(paths) ? paths : []).filter(item => typeof item === 'string' && item).slice(0, 5000);
- const files = await EpubTitles.collect(list, {skip: ['Shortened titles']});
+// Sources are folders (scanned including subfolders) and single files. Every EPUB
+// remembers the folder it came from so copies can be written into the same
+// folder names under the chosen destination.
+let epubSources = [];   // {path, kind: 'folder' | 'file'}
+let epubFiles = [];     // {file, source, top, rel}
+const epubDefaultFolder = () => path.join(settings.outDir, 'Shortened titles');
+const epubFolder = () => (typeof settings.epubDir === 'string' && settings.epubDir) || epubDefaultFolder();
+async function epubScan() {
+ const taken = new Map();   // root folder -> name used in the destination
+ const names = new Set();
+ const topFor = root => {
+  if (taken.has(root)) return taken.get(root);
+  const base = path.basename(root) || 'EPUBs';
+  let name = base;
+  for (let n = 2; names.has(name.toLowerCase()); n++) name = `${base} (${n})`;
+  names.add(name.toLowerCase());
+  taken.set(root, name);
+  return name;
+ };
+ const seen = new Set();
+ const files = [];
+ const dest = epubFolder();
+ for (let index = 0; index < epubSources.length; index++) {
+  const source = epubSources[index];
+  const found = await EpubTitles.collect([source.path], {skip: ['Shortened titles'], skipPaths: [dest]});
+  for (const file of found) {
+   if (seen.has(file)) continue;
+   seen.add(file);
+   const root = source.kind === 'folder' ? source.path : path.dirname(file);
+   const rel = source.kind === 'folder' ? path.relative(source.path, path.dirname(file)) : '';
+   files.push({file, source: index, top: topFor(root), rel});
+  }
+ }
  epubFiles = files;
- return {count: files.length, names: files.slice(0, 5).map(file => path.basename(file)), folder: epubFolder()};
+}
+function epubState() {
+ return {
+  total: epubFiles.length, dest: epubFolder(), isDefaultDest: epubFolder() === epubDefaultFolder(),
+  sources: epubSources.map((source, index) => ({path: source.path, kind: source.kind, count: epubFiles.filter(item => item.source === index).length}))
+ };
+}
+async function epubAdd(paths) {
+ const list = (Array.isArray(paths) ? paths : []).filter(item => typeof item === 'string' && item).slice(0, 500);
+ for (const item of list) {
+  const full = path.resolve(item);
+  if (epubSources.some(source => source.path === full)) continue;
+  let stat;
+  try {stat = await fs.promises.stat(full);} catch {continue;}
+  if (stat.isDirectory()) epubSources.push({path: full, kind: 'folder'});
+  else if (stat.isFile() && /\.epub$/i.test(full)) epubSources.push({path: full, kind: 'file'});
+ }
+ await epubScan();
+ return epubState();
+}
+async function epubRemove(target) {
+ epubSources = epubSources.filter(source => source.path !== target);
+ await epubScan();
+ return epubState();
 }
 async function inPool(items, size, worker) {
  let next = 0;
@@ -544,7 +595,8 @@ async function inPool(items, size, worker) {
 async function epubPreview() {
  const plans = [];
  const failed = [];
- await inPool(epubFiles, 4, async file => {
+ await inPool(epubFiles, 4, async item => {
+  const file = item.file;
   try {plans.push(await EpubTitles.plan(file, settings.titles));} catch (error) {failed.push({name: path.basename(file), error: error.message});}
  });
  const changed = plans.filter(plan => plan.changed);
@@ -558,14 +610,14 @@ function sendEpubProgress(done, total) {
  if (panel && !panel.webContents.isDestroyed()) panel.webContents.send('app:epub-progress', {done, total});
 }
 async function epubApply(mode) {
- if (!epubFiles.length) throw Error('Choose some EPUBs first.');
+ if (!epubFiles.length) throw Error('Add some EPUBs first.');
  if (mode !== 'copy' && mode !== 'replace') throw Error('Choose whether to save copies or replace the originals.');
  const files = [...epubFiles];
  if (mode === 'replace' && !(TEST && process.env.DREAMY_TEST_EPUB)) {
   const answer = await dialog.showMessageBox(win, {
    type: 'warning', buttons: ['Replace originals', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true,
    message: `Replace the original files of up to ${files.length} EPUB${files.length === 1 ? '' : 's'}?`,
-   detail: 'Each changed EPUB is rewritten in place (and renamed if “File name” is on). Unchanged files are left alone. This cannot be undone; choose “Save copies in a new folder” to keep the originals.'
+   detail: 'Each changed EPUB is rewritten in place (and renamed if “File name” is on). Unchanged files are left alone. This cannot be undone; choose “Save copies” to keep the originals.'
   });
   if (answer.response !== 0) return {cancelled: true};
  }
@@ -580,17 +632,20 @@ async function epubApply(mode) {
   taken.add(candidate);
   return candidate;
  };
- for (const file of files) {
+ for (const item of files) {
+  const file = item.file;
   try {
    const built = await EpubTitles.build(file, settings.titles);
    if (!built.buffer) {
     results.unchanged++;
    } else if (mode === 'copy') {
-    fs.mkdirSync(folder, {recursive: true});
-    const target = free(folder, built.fileName, null);
+    // Same folder names as the sources: <destination>/<source folder>/<subfolders>/<book>.epub
+    const dir = path.join(folder, item.top, item.rel);
+    fs.mkdirSync(dir, {recursive: true});
+    const target = free(dir, built.fileName, null);
     fs.writeFileSync(target, built.buffer);
     results.converted++;
-    results.files.push(path.basename(target));
+    results.files.push(path.relative(folder, target));
    } else {
     const dir = path.dirname(file);
     const target = free(dir, built.fileName, file);
@@ -610,7 +665,7 @@ async function epubApply(mode) {
  results.failedCount = results.failed.length;
  results.failed = results.failed.slice(0, 20);
  results.files = results.files.slice(0, 5);
- epubFiles = mode === 'replace' ? [] : epubFiles;
+ if (mode === 'replace') await epubScan();   // names changed; the sources are looked at again
  return results;
 }
 
@@ -656,15 +711,27 @@ function registerPanelIpc() {
   saveSettings();
   return {...styleState(), imported: imported.library.entries.length, stripped: imported.stripped};
  }));
- ipcMain.handle('app:epub-collect', guard(paths => epubCollect(paths)));
+ ipcMain.handle('app:epub-add', guard(paths => epubAdd(paths)));
+ ipcMain.handle('app:epub-state', guard(() => epubState()));
+ ipcMain.handle('app:epub-remove', guard(target => epubRemove(String(target))));
+ ipcMain.handle('app:epub-clear', guard(async () => {epubSources = []; await epubScan(); return epubState();}));
  ipcMain.handle('app:epub-pick-files', guard(async () => {
-  const result = await dialog.showOpenDialog(win, {title: 'Choose EPUB files', properties: ['openFile', 'multiSelections'], filters: [{name: 'EPUB books', extensions: ['epub']}]});
-  return result.canceled ? {cancelled: true} : epubCollect(result.filePaths);
+  const result = await dialog.showOpenDialog(win, {title: 'Add EPUB files', properties: ['openFile', 'multiSelections'], filters: [{name: 'EPUB books', extensions: ['epub']}]});
+  return result.canceled ? {cancelled: true} : epubAdd(result.filePaths);
  }));
  ipcMain.handle('app:epub-pick-folder', guard(async () => {
-  const result = await dialog.showOpenDialog(win, {title: 'Choose a folder to scan for EPUBs', properties: ['openDirectory']});
-  return result.canceled ? {cancelled: true} : epubCollect(result.filePaths);
+  const result = await dialog.showOpenDialog(win, {title: 'Add folders to scan for EPUBs (you can pick several)', properties: ['openDirectory', 'multiSelections']});
+  return result.canceled ? {cancelled: true} : epubAdd(result.filePaths);
  }));
+ ipcMain.handle('app:epub-choose-dest', guard(async () => {
+  const result = await dialog.showOpenDialog(win, {title: 'Choose where the shortened copies go', defaultPath: epubFolder(), properties: ['openDirectory', 'createDirectory']});
+  if (result.canceled) return {cancelled: true};
+  settings.epubDir = result.filePaths[0] === epubDefaultFolder() ? null : result.filePaths[0];
+  saveSettings();
+  await epubScan();
+  return epubState();
+ }));
+ ipcMain.handle('app:epub-reset-dest', guard(async () => {settings.epubDir = null; saveSettings(); await epubScan(); return epubState();}));
  ipcMain.handle('app:epub-preview', guard(() => epubPreview()));
  ipcMain.handle('app:epub-apply', guard(mode => epubApply(mode)));
  ipcMain.handle('app:epub-open-folder', guard(async () => {
@@ -818,21 +885,28 @@ function startEpubTest() {
   if (config.titles) Object.assign(settings.titles, config.titles);
   const out = {};
   // The panel is driven by its own buttons; the file chooser answers with the test paths.
+  if (config.dest) {settings.epubDir = config.dest; saveSettings();}
   dialog.showOpenDialog = async () => ({canceled: false, filePaths: config.paths});
   const click = id => panel.webContents.executeJavaScript(`document.getElementById(${JSON.stringify(id)}).click()`);
-  await panel.webContents.executeJavaScript(`document.getElementById('epub-section').open=true`);
+  await panel.webContents.executeJavaScript(`document.querySelector('[data-tab="epubs"]').click()`);
   await click('epub-scan');
-  await sleep(1500);
+  await sleep(2000);
   await shot('epub-1');
-  out.collected = {count: epubFiles.length};
+  out.collected = {count: epubFiles.length, sources: epubState().sources};
   out.preview = await epubPreview();
   out.panelSummary = await panel.webContents.executeJavaScript(`document.getElementById('epub-summary').textContent`);
   if (config.mode === 'replace') await panel.webContents.executeJavaScript(`document.querySelector('input[name="epub-mode"][value="replace"]').click()`);
   await click('epub-apply');
-  await sleep(2000);
-  out.apply = {converted: epubFiles.length ? undefined : 0};
+  await sleep(2500);
   out.panelResult = await panel.webContents.executeJavaScript(`document.getElementById('epub-result').textContent`);
+  await panel.webContents.executeJavaScript(`document.querySelector('#epub-apply').scrollIntoView()`);
+  await sleep(200);
   await shot('epub-2');
+  for (const tab of ['save', 'settings']) {
+   await panel.webContents.executeJavaScript(`document.querySelector('[data-tab="${tab}"]').click()`);
+   await sleep(300);
+   await shot('tab-' + tab);
+  }
   fs.writeFileSync(config.result, JSON.stringify(out));
   app.quit();
  })().catch(error => {fs.writeFileSync(config.result, JSON.stringify({error: error.stack})); app.quit();});

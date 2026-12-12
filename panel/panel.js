@@ -157,8 +157,7 @@ function renderStyles(state) {
  el('stop-empty').checked=state.stopOnEmpty!==false;
  if(state.titles) {
   for(const place of titlePlaces) el('title-'+place).checked=state.titles[place]!==false;
-  const on=titlePlaces.filter(place=>state.titles[place]!==false).length;
-  el('titles-count').textContent=`· ${on} of ${titlePlaces.length} on`;
+  showTitlePlaces();
  }
 }
 const titlePlaces=['fileName','heading','toc','bookTitle'];
@@ -187,11 +186,58 @@ el('reset-styles').addEventListener('click',async()=>{
  renderStyles(result);
  el('styles-note').textContent='Back to the styles this app shipped with.';
 });
+// ---- tabs ----
+function showTab(name) {
+ if(!['save','epubs','settings'].includes(name)) name='save';
+ for(const button of document.querySelectorAll('#tabs button')) button.setAttribute('aria-selected',String(button.dataset.tab===name));
+ for(const pane of document.querySelectorAll('section[data-pane]')) pane.hidden=pane.dataset.pane!==name;
+ el('save-footer').hidden=name!=='save';
+ try {localStorage.setItem('dreamy-tab',name);} catch {}
+}
+for(const button of document.querySelectorAll('#tabs button')) button.addEventListener('click',()=>showTab(button.dataset.tab));
+showTab((()=>{try {return localStorage.getItem('dreamy-tab');} catch {return 'save';}})());
+
 // ---- shorten titles in existing EPUBs ----
 let epubBusy=false;
+let epubTotal=0;
 function plural(n,word) {return `${n} ${word}${n===1?'':'s'}`;}
+const placeNames={fileName:'File name',heading:'Chapter heading',toc:'Table of contents',bookTitle:'Book title'};
+function showTitlePlaces() {
+ const on=titlePlaces.filter(place=>el('title-'+place).checked).map(place=>placeNames[place]);
+ el('epub-places').textContent=on.length?`Will shorten: ${on.join(', ')}.`:'Nothing is switched on, so nothing will change.';
+}
+function renderEpubState(state) {
+ if(!state || state.error) {if(state?.error) el('epub-result').textContent=state.error;return;}
+ epubTotal=state.total;
+ const list=el('epub-sources');
+ list.hidden=state.sources.length===0;
+ list.replaceChildren(...state.sources.map(source=>{
+  const item=document.createElement('li');
+  const name=document.createElement('span');name.className='name';
+  const parts=source.path.split(/[\\/]/).filter(Boolean);
+  name.textContent=(source.kind==='folder'?'📁 ':'📄 ')+(parts.pop()||source.path);
+  name.title=source.path;
+  const where=document.createElement('small');where.className='muted';where.textContent=parts.length?' in '+parts.slice(-2).join('/'):'';
+  name.append(where);
+  const count=document.createElement('span');count.className='count';count.textContent=source.kind==='folder'?plural(source.count,'EPUB'):'';
+  const remove=document.createElement('button');remove.type='button';remove.textContent='✕';remove.title='Remove';remove.setAttribute('aria-label','Remove '+source.path);
+  remove.addEventListener('click',async()=>{if(epubBusy) return;renderEpubState(await dreamyApp.epubRemove(source.path));epubPreviewNow();});
+  item.append(name,count,remove);
+  return item;
+ }));
+ el('epub-total-row').hidden=state.sources.length===0;
+ el('epub-total').textContent=plural(state.total,'EPUB')+' found';
+ el('epub-folder').textContent=state.dest;
+ el('epub-folder').title=state.dest;
+ if(state.total===0) {
+  el('epub-summary').textContent=state.sources.length?'No EPUB files found in what you added.':'';
+  el('epub-examples').replaceChildren();
+  el('epub-apply').disabled=true;
+ }
+}
 async function epubPreviewNow() {
  el('epub-result').textContent='';
+ if(epubTotal===0) {el('epub-summary').textContent='';el('epub-examples').replaceChildren();el('epub-apply').disabled=true;return;}
  el('epub-summary').textContent='Checking…';
  el('epub-examples').replaceChildren();
  const preview=await dreamyApp.epubPreview();
@@ -200,7 +246,7 @@ async function epubPreviewNow() {
  if(preview.unchanged) bits.push(`${preview.unchanged} already fine`);
  if(preview.failedCount) bits.push(`${preview.failedCount} could not be read`);
  el('epub-summary').textContent=bits.join(' · ')+'.';
- el('epub-examples').replaceChildren(...preview.examples.map(example=>{
+ el('epub-examples').replaceChildren(...preview.examples.slice(0,3).map(example=>{
   const item=document.createElement('li');
   const before=document.createElement('span');before.textContent=example.before;
   const arrow=document.createTextNode(' → ');
@@ -213,21 +259,27 @@ async function epubPreviewNow() {
  }));
  el('epub-apply').disabled=preview.willChange===0;
 }
-async function epubFound(found) {
- if(!found || found.cancelled) return;
- if(found.error) {el('epub-result').textContent=found.error;return;}
- el('epub-section').open=true;
- el('epub-count').textContent=found.count?`· ${plural(found.count,'EPUB')} chosen`:'';
- el('epub-found').hidden=found.count===0;
- el('epub-folder').textContent='Copies go to: '+found.folder;
- if(found.count===0) {el('epub-result').textContent='No EPUB files found there.';return;}
+async function epubAdded(state) {
+ if(!state || state.cancelled) return;
+ showTab('epubs');
+ renderEpubState(state);
  await epubPreviewNow();
 }
-el('epub-pick').addEventListener('click',async()=>epubFound(await dreamyApp.epubPickFiles()));
-el('epub-scan').addEventListener('click',async()=>epubFound(await dreamyApp.epubPickFolder()));
+el('epub-scan').addEventListener('click',async()=>epubAdded(await dreamyApp.epubPickFolder()));
+el('epub-pick').addEventListener('click',async()=>epubAdded(await dreamyApp.epubPickFiles()));
+el('epub-clear').addEventListener('click',async()=>{if(epubBusy) return;renderEpubState(await dreamyApp.epubClear());epubPreviewNow();});
+el('epub-dest').addEventListener('click',async()=>{const state=await dreamyApp.epubChooseDest();if(state && !state.cancelled) {renderEpubState(state);epubPreviewNow();}});
+el('epub-change-titles').addEventListener('click',()=>showTab('settings'));
+function syncEpubMode() {
+ const copy=document.querySelector('input[name="epub-mode"]:checked').value==='copy';
+ el('epub-dest-box').hidden=!copy;
+ el('epub-apply').textContent=copy?'Save shortened copies':'Replace originals…';
+}
+for(const radio of document.querySelectorAll('input[name="epub-mode"]')) radio.addEventListener('change',syncEpubMode);
+syncEpubMode();
 for(const type of ['dragenter','dragover']) document.addEventListener(type,event=>{
  if(!event.dataTransfer?.types?.includes('Files')) return;
- event.preventDefault();el('epub-drop').classList.add('over');
+ event.preventDefault();showTab('epubs');el('epub-drop').classList.add('over');
 });
 for(const type of ['dragleave','dragend']) document.addEventListener(type,event=>{
  if(event.relatedTarget===null || type==='dragend') el('epub-drop').classList.remove('over');
@@ -235,8 +287,9 @@ for(const type of ['dragleave','dragend']) document.addEventListener(type,event=
 document.addEventListener('drop',async event=>{
  event.preventDefault();el('epub-drop').classList.remove('over');
  const paths=dreamyApp.pathsFor(event.dataTransfer?.files);
- if(!paths.length) {el('epub-section').open=true;el('epub-result').textContent='Could not read the dropped items. Use Choose EPUBs… instead.';return;}
- await epubFound(await dreamyApp.epubCollect(paths));
+ showTab('epubs');
+ if(!paths.length) {el('epub-result').textContent='Could not read the dropped items. Use Add folders… instead.';return;}
+ await epubAdded(await dreamyApp.epubAdd(paths));
 });
 dreamyApp.onEpubProgress(({done,total})=>{if(epubBusy) el('epub-result').textContent=`Working… ${done} of ${total}`;});
 el('epub-apply').addEventListener('click',async()=>{
@@ -252,15 +305,16 @@ el('epub-apply').addEventListener('click',async()=>{
    if(result.unchanged) bits.push(`${result.unchanged} left as they were`);
    if(result.failedCount) bits.push(`${result.failedCount} failed (${result.failed.slice(0,3).map(item=>item.name+': '+item.error).join('; ')})`);
    el('epub-result').textContent=bits.join(' · ')+'.';
-   if(mode==='replace') {el('epub-found').hidden=true;el('epub-count').textContent='';}
+   if(mode==='replace') {renderEpubState(await dreamyApp.epubState());el('epub-summary').textContent='';el('epub-examples').replaceChildren();}
   }
  } catch(error) {el('epub-result').textContent=error.message;}
- finally {epubBusy=false;el('epub-apply').disabled=false;}
+ finally {epubBusy=false;el('epub-apply').disabled=mode==='replace';}
 });
 el('epub-open').addEventListener('click',()=>dreamyApp.epubOpenFolder());
 // Changing a titles switch changes what the preview says.
-for(const place of ['fileName','heading','toc','bookTitle']) el('title-'+place).addEventListener('change',()=>{
- if(!el('epub-found').hidden && !epubBusy) setTimeout(epubPreviewNow,150);
+for(const place of titlePlaces) el('title-'+place).addEventListener('change',()=>{
+ showTitlePlaces();
+ if(epubTotal && !epubBusy) setTimeout(epubPreviewNow,150);
 });
 
 (async()=>{
@@ -272,4 +326,5 @@ for(const place of ['fileName','heading','toc','bookTitle']) el('title-'+place).
  el('where').textContent=readerUrl;
  readCurrentChapter();
  render(state.run);
+ renderEpubState(await dreamyApp.epubState());
 })();

@@ -1,55 +1,80 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><title>Dreamy Chapter Saver</title><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src file:; style-src file: 'unsafe-inline'; img-src file: data:"><link rel="stylesheet" href="panel.css"></head><body class="dreamy-panel">
 <header><span class="glyph" aria-hidden="true">↳</span><div><h1>Dreamy Chapter Saver</h1><p id="version" class="muted"></p></div></header>
 <nav id="browser" aria-label="Page"><button id="back" type="button" title="Back" aria-label="Back">◀</button><button id="forward" type="button" title="Forward" aria-label="Forward">▶</button><button id="reload" type="button" title="Reload page" aria-label="Reload page">⟳</button><button id="home" type="button" title="Dreamy Translations home" aria-label="Dreamy Translations home">⌂</button><span id="where" class="muted" title=""></span></nav>
+<div id="tabs" role="tablist" aria-label="Sections"><button type="button" role="tab" data-tab="save" aria-selected="true">Save chapters</button><button type="button" role="tab" data-tab="epubs" aria-selected="false">Existing EPUBs</button><button type="button" role="tab" data-tab="settings" aria-selected="false">Settings</button></div>
 <form id="form">
 <div class="body">
+<section data-pane="save" role="tabpanel">
 <div id="reading" class="reading" hidden><p class="muted">Reading now</p><strong id="reading-chapter"></strong></div>
-<label for="mode">Choose chapters<select id="mode"><option value="current-last" selected>Current chapter + last</option><option value="current-count">Current chapter + amount</option><option value="range">Starting and last chapter</option><option value="count">Starting chapter + amount</option><option value="custom">Custom chapter list</option></select></label>
-<div id="first-fields"><label for="first">Starting chapter</label><input id="first" type="number" min="0" step="1" value="1" required></div>
-<div id="last-fields"><label for="last">Last chapter</label><input id="last" type="number" min="0" step="1" value="10" required></div>
-<div id="count-fields" hidden><label for="amount">Number of chapters</label><input id="amount" type="number" min="1" max="1000" step="1" value="10" required disabled></div>
-<div id="current-count-fields" hidden><label for="additional-amount">Additional chapters</label><input id="additional-amount" type="number" min="0" max="999" step="1" value="0" required disabled></div>
-<div id="custom-fields" hidden><label for="list">Chapter numbers and ranges</label><textarea id="list" rows="3" maxlength="10000" placeholder="1,2,4,5,6,7-10,20-40" required disabled></textarea></div>
+<div class="card"><h2>Chapters to save</h2>
+<label for="mode" class="plain">Which chapters<select id="mode"><option value="current-last" selected>Current chapter + last</option><option value="current-count">Current chapter + amount</option><option value="range">Starting and last chapter</option><option value="count">Starting chapter + amount</option><option value="custom">Custom chapter list</option></select></label>
+<div id="first-fields"><label for="first" class="plain">Starting chapter</label><input id="first" type="number" min="0" step="1" value="1" required></div>
+<div id="last-fields"><label for="last" class="plain">Last chapter</label><input id="last" type="number" min="0" step="1" value="10" required></div>
+<div id="count-fields" hidden><label for="amount" class="plain">Number of chapters</label><input id="amount" type="number" min="1" max="1000" step="1" value="10" required disabled></div>
+<div id="current-count-fields" hidden><label for="additional-amount" class="plain">Additional chapters</label><input id="additional-amount" type="number" min="0" max="999" step="1" value="0" required disabled></div>
+<div id="custom-fields" hidden><label for="list" class="plain">Chapter numbers and ranges</label><textarea id="list" rows="3" maxlength="10000" placeholder="1,2,4,5,6,7-10,20-40" required disabled></textarea></div>
 <div class="selection-preview"><p id="range" aria-live="polite"></p><p id="selection-help" class="hint"></p></div>
-<label for="parallel">Chapters at once<select id="parallel"><option value="1">1 (one page, slowest)</option><option value="2">2</option><option value="3">3</option><option value="4" selected>4 (recommended)</option><option value="6">6</option><option value="8">8 (fastest, most memory)</option></select></label>
+</div>
+<div class="card"><h2>Speed</h2>
+<label for="parallel" class="plain">Chapters at once<select id="parallel"><option value="1">1 (one page, slowest)</option><option value="2">2</option><option value="3">3</option><option value="4" selected>4 (recommended)</option><option value="6">6</option><option value="8">8 (fastest, most memory)</option></select></label>
 <p class="hint" id="parallel-note"></p>
-<label class="check"><input id="skip-extras" type="checkbox" checked>Skip ads and trackers while saving</label>
-<details id="titles-section"><summary>Shorten titles to “Chapter …” <span id="titles-count" class="muted"></span></summary>
-<p class="hint">Drops the series name and “- Dreamy Translations”. Choose where; unchecked places keep the page’s full title.</p>
+</div>
+<div class="card folder"><h2>Save EPUB files to</h2><p id="folder" class="path"></p><div class="folder-buttons"><button id="choose" type="button">Change…</button><button id="open-folder" type="button">Open folder</button></div></div>
+<p id="error" role="alert"></p>
+</section>
+
+<section data-pane="epubs" role="tabpanel" hidden>
+<p class="hint lead">Shorten the titles of EPUBs you already have, without downloading anything again.</p>
+<div class="card"><h2>1 · Add EPUBs</h2>
+<div id="epub-drop" class="dropzone" tabindex="0">Drop folders or EPUB files here</div>
+<div class="folder-buttons"><button id="epub-scan" type="button">Add folders…</button><button id="epub-pick" type="button">Add EPUBs…</button></div>
+<ul id="epub-sources" class="sources" hidden></ul>
+<div id="epub-total-row" class="row-between" hidden><span id="epub-total" class="muted"></span><button id="epub-clear" type="button" class="link">Clear all</button></div>
+</div>
+<div class="card"><h2>2 · Titles to shorten</h2>
+<p id="epub-places" class="hint"></p>
+<button id="epub-change-titles" type="button" class="link">Change in Settings</button>
+<p id="epub-summary" class="hint"></p>
+<ul id="epub-examples" class="epub-examples"></ul>
+</div>
+<div class="card"><h2>3 · Where to put the results</h2>
+<label class="choice"><input type="radio" name="epub-mode" value="copy" checked><span><b>Save copies</b><small>Keeps your originals. Each folder you added gets a same-named folder in the destination.</small></span></label>
+<div id="epub-dest-box"><p id="epub-folder" class="path"></p><div class="folder-buttons"><button id="epub-dest" type="button">Change destination…</button><button id="epub-open" type="button">Open folder</button></div></div>
+<label class="choice"><input type="radio" name="epub-mode" value="replace"><span><b>Replace the originals</b><small>Rewrites each changed file where it is. You are asked to confirm; this cannot be undone.</small></span></label>
+</div>
+<button id="epub-apply" type="button" class="primary" disabled>Shorten titles</button>
+<p id="epub-result" class="hint" role="status"></p>
+</section>
+
+<section data-pane="settings" role="tabpanel" hidden>
+<div class="card"><h2>Shorten titles to “Chapter …”</h2>
+<p class="hint">Drops the series name and “- Dreamy Translations”. Unchecked places keep the full title. Used when saving chapters and for existing EPUBs.</p>
 <label class="check"><input id="title-fileName" type="checkbox" checked>File name</label>
 <label class="check"><input id="title-heading" type="checkbox" checked>Chapter heading inside the book</label>
 <label class="check"><input id="title-toc" type="checkbox" checked>Table of contents</label>
 <label class="check"><input id="title-bookTitle" type="checkbox" checked>Book title shown in your library</label>
-</details>
-<details id="epub-section"><summary>Shorten titles in existing EPUBs <span id="epub-count" class="muted"></span></summary>
-<p class="hint">Applies the “Shorten titles” choices above to EPUBs you already have, without downloading anything again.</p>
-<div id="epub-drop" class="dropzone" tabindex="0">Drop EPUB files or folders here</div>
-<div class="folder-buttons"><button id="epub-pick" type="button">Choose EPUBs…</button><button id="epub-scan" type="button">Scan folder…</button></div>
-<div id="epub-found" hidden>
-<p id="epub-summary" class="hint"></p>
-<ul id="epub-examples" class="epub-examples"></ul>
-<label class="check"><input type="radio" name="epub-mode" value="copy" checked>Save copies in a new folder (keeps the originals)</label>
-<p id="epub-folder" class="hint"></p>
-<label class="check"><input type="radio" name="epub-mode" value="replace">Replace the original files</label>
-<div class="folder-buttons"><button id="epub-apply" type="button" class="primary">Shorten titles</button><button id="epub-open" type="button">Open folder</button></div>
 </div>
-<p id="epub-result" class="hint" role="status"></p>
-</details>
-<div class="folder"><label>Save EPUB files to</label><p id="folder" class="muted"></p><div class="folder-buttons"><button id="choose" type="button">Change…</button><button id="open-folder" type="button">Open folder</button></div></div>
-<details id="styles-section"><summary>Page styles <span id="styles-count" class="muted"></span></summary>
+<div class="card"><h2>Saving</h2>
+<label class="check"><input id="skip-extras" type="checkbox" checked>Skip ads and trackers while saving</label>
+<label class="check"><input id="webp" type="checkbox" checked>Convert still images to WebP</label>
+<p class="hint">WebP at 90% quality, original size. Keeps the original image if conversion fails or is larger.</p>
+<div class="two"><div><label for="load" class="plain">Extra wait after content is ready (s)</label><input id="load" type="number" min="0" max="3" step="0.5" value="0" required></div><div><label for="after" class="plain">Extra wait after export (s)</label><input id="after" type="number" min="0" max="2" step="0.5" value="0" required></div></div>
+<p class="hint">Leave both waits at 0 for the fastest saving. Text, images and export completion are always checked.</p>
+</div>
+<div class="card"><h2>Page look</h2>
+<label class="check"><input id="reader-mode" type="checkbox" checked>Reader mode (keep only the article)</label>
+<label class="check"><input id="include-style" type="checkbox">Keep the page's colours and fonts</label>
+<label class="check"><input id="stop-empty" type="checkbox" checked>Stop if a chapter has under 30 words</label>
+</div>
+<details id="styles-section" class="card"><summary>Page styles <span id="styles-count" class="muted"></span></summary>
 <p class="hint">Same as Save as eBook's Style Library: enabled styles are put on the page before it is captured, what they hide is left out, and their CSS goes into the EPUB.</p>
 <ul id="styles-list" class="styles-list"></ul>
 <div class="folder-buttons"><button id="import-styles" type="button">Import styles…</button><button id="reset-styles" type="button">Reset to defaults</button></div>
 <p id="styles-note" class="hint"></p>
-<label class="check"><input id="include-style" type="checkbox">Keep the page's colours and fonts</label>
-<label class="check"><input id="stop-empty" type="checkbox" checked>Stop if a chapter has under 30 words</label>
-<label class="check"><input id="reader-mode" type="checkbox" checked>Reader mode (Readability: keep only the article)</label>
 </details>
-<details><summary>Images</summary><label class="check"><input id="webp" type="checkbox" checked>Convert still images to WebP</label><p class="hint">Quality 90%, original dimensions. WebP only, without extra reader-compatibility copies. Keeps originals if conversion fails or is larger. Uncheck to keep original files.</p></details>
-<details><summary>Optional extra delays</summary><label for="load">Extra wait after content is ready (seconds)</label><input id="load" type="number" min="0" max="3" step="0.5" value="0" required><label for="after">Extra wait after export (seconds)</label><input id="after" type="number" min="0" max="2" step="0.5" value="0" required><p class="hint">Leave both at 0 for fastest saving. Text, images, and export completion are always checked.</p></details>
-<p id="error" role="alert"></p>
+</section>
 </div>
-<footer><button id="start" class="primary" type="submit">Start saving</button><button id="view-export" type="button" hidden>View last export</button></footer>
+<footer id="save-footer"><button id="start" class="primary" type="submit">Start saving</button><button id="view-export" type="button" hidden>View last export</button></footer>
 </form>
 <div id="activity" hidden></div>
 <script src="../lib/selection.js"></script><script src="../lib/availability.js"></script><script src="progress.js"></script><script src="panel.js"></script></body></html>

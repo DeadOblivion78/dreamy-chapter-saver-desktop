@@ -62,9 +62,11 @@ Safety nets, in case something else goes wrong:
 
 ## Shorten titles in EPUBs you already have
 
-Open **Shorten titles in existing EPUBs** in the sidebar, then drop EPUB files or folders on the box, or use **Choose EPUBs…** or **Scan folder…** (subfolders are included). The app shows how many books would change and a few before/after examples, and applies the same four switches as above, so nothing is downloaded again. Only the title text in the places you switch on is edited; the chapter text, images and styling are not touched.
+The sidebar has three tabs: **Save chapters**, **Existing EPUBs** and **Settings** (title switches, speed, images, page styles).
 
-- **Save copies in a new folder** (default): the originals stay as they are. Copies go to `Shortened titles` inside your save folder.
+On **Existing EPUBs**, drop folders or EPUB files on the box, or use **Add folders…** (pick several at once, or repeat it) and **Add EPUBs…**. Subfolders are scanned. The app shows how many books would change with a few before/after examples, and applies the four "Shorten titles" switches from Settings, so nothing is downloaded again. Only the title text in the places you switch on is edited; the chapter text, images and styling are not touched.
+
+- **Save copies** (default): the originals stay as they are. Pick any destination with **Change destination…** (default: `Shortened titles` inside your save folder). Every folder you added gets a same-named folder in the destination, subfolders included, with its shortened EPUBs inside. Two added folders with the same name become `Name` and `Name (2)`. Single files go into a folder named after the folder they came from.
 - **Replace the originals**: rewrites each changed EPUB in place (and renames it if "File name" is on). The app asks you to confirm first, and this cannot be undone.
 - Books that are already short are left alone, so it is safe to run twice. A book that cannot be read is reported and skipped.
 

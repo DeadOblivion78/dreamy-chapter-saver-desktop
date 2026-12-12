@@ -18,19 +18,22 @@ const unzip = (file, entry) => execFileSync('unzip', ['-p', file, entry], {encod
  const source = made.match(/output in (.+)/)[1].trim();
  const books = listing(source).filter(name => name.endsWith('.epub'));
  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dreamy-epub-'));
- const folder = path.join(tmp, 'library', 'novel');
- fs.mkdirSync(folder, {recursive: true});
- for (const name of books) fs.copyFileSync(path.join(source, name), path.join(folder, name));
- fs.writeFileSync(path.join(folder, 'notes.txt'), 'not an epub');
+ // Two folders (one with a subfolder) plus a second folder that has the same name as the first.
+ const a1 = path.join(tmp, 'library', 'Novel A'), b1 = path.join(tmp, 'other', 'Novel B'), a2 = path.join(tmp, 'elsewhere', 'Novel A');
+ const place = (dir, name) => {fs.mkdirSync(dir, {recursive: true}); fs.copyFileSync(path.join(source, name), path.join(dir, name));};
+ place(a1, books[0]); place(a1, books[1]); place(path.join(b1, 'Vol 1'), books[2]); place(a2, books[0]);
+ fs.writeFileSync(path.join(a1, 'notes.txt'), 'not an epub');
+ const folders = [a1, b1, a2];
+ const everything = () => folders.flatMap(dir => fs.readdirSync(dir, {recursive: true}).map(name => path.join(dir, name)).filter(f => fs.statSync(f).isFile())).sort().join('\n');
  console.log('books made:', books.join(' | '));
 
- const run = (mode, titles, label) => new Promise(resolve => {
+ const run = (mode, titles, label, dest) => new Promise(resolve => {
   const out = path.join(tmp, 'out-' + label);
   const result = path.join(tmp, 'result-' + label + '.json');
   const shots = path.join(tmp, 'shots-' + label);
   const child = spawn(require('electron'), ['.', '--no-sandbox'], {cwd: path.join(__dirname, '..'), stdio: 'ignore',
    env: {...process.env, DREAMY_TEST: '1', DREAMY_TEST_PORT: '1', DREAMY_TEST_OUT: out, DREAMY_TEST_USERDATA: path.join(tmp, 'ud-' + label),
-    DREAMY_TEST_SHOTS: shots, DREAMY_TEST_EPUB: JSON.stringify({paths: [path.join(tmp, 'library')], mode, titles, result}), ELECTRON_DISABLE_SECURITY_WARNINGS: '1'}});
+    DREAMY_TEST_SHOTS: shots, DREAMY_TEST_EPUB: JSON.stringify({paths: folders, mode, titles, result, dest}), ELECTRON_DISABLE_SECURITY_WARNINGS: '1'}});
   const timer = setTimeout(() => child.kill(), 60000);
   child.on('exit', () => {clearTimeout(timer); let report; try {report = JSON.parse(fs.readFileSync(result, 'utf8'));} catch {report = {error: 'no result'};} resolve({report, out, shots});});
  });
@@ -39,35 +42,40 @@ const unzip = (file, entry) => execFileSync('unzip', ['-p', file, entry], {encod
  const check = (name, pass, extra) => {console.log((pass ? 'ok   ' : 'FAIL ') + name + (pass ? '' : ' ' + (extra || ''))); if (!pass) failed++;};
  const all = {fileName: true, heading: true, toc: true, bookTitle: true};
 
- // 2. Copies in a new folder; the originals stay as they are.
- const before = listing(folder).join();
- const copy = await run('copy', all, 'copy');
- const made2 = path.join(copy.out, 'Shortened titles');
- check('found the three books and ignored other files', copy.report.collected && copy.report.collected.count === 3, JSON.stringify(copy.report.collected || copy.report.error));
- check('preview says three will change', copy.report.preview && copy.report.preview.willChange === 3, JSON.stringify(copy.report.preview));
- check('three copies written', listing(made2).length === 3, JSON.stringify(copy.report));
- check('copies are named "Chapter N_ …"', listing(made2).every(name => /^Chapter \d+_ /.test(name)), listing(made2).join());
- check('originals untouched', listing(folder).join() === before);
- if (listing(made2)[0]) {
-  const file = path.join(made2, listing(made2)[0]);
-  check('book title shortened', /<dc:title[^>]*>Chapter \d+: /.test(unzip(file, 'OEBPS/content.opf')));
-  check('mimetype is the first entry', execFileSync('unzip', ['-Z1', file], {encoding: 'utf8'}).split('\n')[0] === 'mimetype');
+ // 2. Copies in a chosen destination; the originals stay as they are, folder names are mirrored.
+ const before = everything();
+ const dest = path.join(tmp, 'dest');
+ const copy = await run('copy', all, 'copy', dest);
+ const epubsIn = dir => fs.existsSync(dir) ? fs.readdirSync(dir).filter(n => n.endsWith('.epub')) : [];
+ check('three folders added as sources', copy.report.collected && copy.report.collected.sources.length === 3, JSON.stringify(copy.report.collected || copy.report.error));
+ check('all four books found, notes.txt ignored', copy.report.collected && copy.report.collected.count === 4, JSON.stringify(copy.report.collected));
+ check('preview says four will change', copy.report.preview && copy.report.preview.willChange === 4, JSON.stringify(copy.report.preview));
+ check('Novel A copies in dest/Novel A', epubsIn(path.join(dest, 'Novel A')).length === 2, listing(dest).join());
+ check('subfolder kept: dest/Novel B/Vol 1', epubsIn(path.join(dest, 'Novel B', 'Vol 1')).length === 1, listing(dest).join());
+ check('same-named source folder gets its own folder', epubsIn(path.join(dest, 'Novel A (2)')).length === 1, listing(dest).join());
+ check('copies are named "Chapter N_ …"', epubsIn(path.join(dest, 'Novel A')).every(name => /^Chapter \d+_ /.test(name)));
+ check('originals untouched', everything() === before);
+ const first = path.join(dest, 'Novel A', epubsIn(path.join(dest, 'Novel A'))[0] || 'missing');
+ if (fs.existsSync(first)) {
+  check('book title shortened', /<dc:title[^>]*>Chapter \d+: /.test(unzip(first, 'OEBPS/content.opf')));
+  check('mimetype is the first entry', execFileSync('unzip', ['-Z1', first], {encoding: 'utf8'}).split('\n')[0] === 'mimetype');
  }
  check('panel screenshots taken', fs.existsSync(path.join(copy.shots, 'epub-1-panel.png')));
  console.log('panel said:', copy.report.panelSummary, '|', copy.report.panelResult);
  console.log('screenshots:', copy.shots);
 
- // 3. Only the heading and the contents list.
+ // 3. Only the heading and the contents list; no destination chosen, so the default one is used.
  const some = await run('copy', {fileName: false, heading: true, toc: true, bookTitle: false}, 'some');
- const someDir = path.join(some.out, 'Shortened titles');
- check('file names kept when that switch is off', listing(someDir).every(name => !/^Chapter \d+_ /.test(name)) && listing(someDir).length === 3, listing(someDir).join());
+ const someDir = path.join(some.out, 'Shortened titles', 'Novel A');
+ check('file names kept when that switch is off', epubsIn(someDir).length === 2 && epubsIn(someDir).every(name => !/^Chapter \d+_ /.test(name)), listing(path.join(some.out, 'Shortened titles')).join());
 
  // 4. Replacing the originals.
  const replaced = await run('replace', all, 'replace');
- check('originals replaced and renamed', listing(folder).filter(n => /^Chapter \d+_ /.test(n)).length === 3 && listing(folder).length === 4, listing(folder).join() + ' ' + JSON.stringify(replaced.report));
+ const nowA = epubsIn(a1);
+ check('originals replaced and renamed', nowA.length === 2 && nowA.every(n => /^Chapter \d+_ /.test(n)) && epubsIn(path.join(b1, 'Vol 1')).every(n => /^Chapter \d+_ /.test(n)), nowA.join() + ' ' + JSON.stringify(replaced.report));
  // 5. Running it again changes nothing.
- const again = await run('copy', all, 'again');
- check('already-short books are left alone', again.report.preview && again.report.preview.willChange === 0 && listing(path.join(again.out, 'Shortened titles')).length === 0, JSON.stringify(again.report.preview || again.report.error));
+ const again = await run('copy', all, 'again', path.join(tmp, 'dest2'));
+ check('already-short books are left alone', again.report.preview && again.report.preview.willChange === 0 && !fs.existsSync(path.join(tmp, 'dest2')), JSON.stringify(again.report.preview || again.report.error));
  console.log(failed ? `${failed} FAILED` : 'all passed');
  process.exit(failed ? 1 : 0);
 })();

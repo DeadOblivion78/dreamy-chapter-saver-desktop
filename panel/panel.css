@@ -9,12 +9,12 @@ body.dreamy-panel {
 .dreamy-panel .reading strong {display:block;margin-top:2px;font-size:18px}
 .dreamy-panel .hint {color:var(--muted);font-size:12px}
 .dreamy-panel label {display:block;font-weight:600}
-.dreamy-panel input:not([type="checkbox"]), .dreamy-panel select, .dreamy-panel textarea {
+.dreamy-panel input:not([type="checkbox"]):not([type="radio"]), .dreamy-panel select, .dreamy-panel textarea {
  display:block;width:100%;margin-top:5px;padding:8px 10px;font:inherit;color:var(--text);
  background:#0e1723;border:1px solid var(--edge);border-radius:8px;
 }
 .dreamy-panel textarea {resize:vertical}
-.dreamy-panel input[type="checkbox"] {accent-color:var(--blue);margin-inline:0 6px}
+.dreamy-panel input[type="checkbox"], .dreamy-panel input[type="radio"] {accent-color:var(--blue);margin:0 6px 0 0;flex:none}
 .dreamy-panel summary {color:var(--muted);cursor:pointer}
 .dreamy-panel details[open] > :not(summary) {margin-top:7px}
 .dreamy-panel #selection-help:not(:empty) {margin-top:4px}
@@ -33,7 +33,6 @@ body.dreamy-panel {
 .dreamy-panel #browser {display:flex;align-items:center;gap:6px;padding:8px 16px;border-bottom:1px solid var(--edge)}
 .dreamy-panel #browser button {width:34px;min-height:30px;padding:2px}
 .dreamy-panel #where {flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-left:4px}
-.dreamy-panel .folder {background:var(--inset);border:1px solid var(--edge);border-radius:9px;padding:10px 12px}
 .dreamy-panel .folder p {overflow-wrap:anywhere}
 .dreamy-panel .folder-buttons {display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
 .dreamy-panel .folder-buttons button {min-height:32px}
@@ -50,3 +49,37 @@ body.dreamy-panel {
 .dreamy-panel .epub-examples {list-style:none;margin:6px 0;padding:0;display:grid;gap:6px;font-size:12px}
 .dreamy-panel .epub-examples li {overflow-wrap:anywhere;color:var(--muted)}
 .dreamy-panel .epub-examples b {color:var(--text);font-weight:600}
+
+/* tabs and cards */
+.dreamy-panel #tabs {display:flex;gap:2px;padding:8px 16px 0;border-bottom:1px solid var(--edge)}
+.dreamy-panel #tabs button {width:auto;flex:1;min-height:34px;border:0;border-bottom:2px solid transparent;border-radius:7px 7px 0 0;background:none;color:var(--muted);font-weight:600;font-size:13px;padding:6px 4px}
+.dreamy-panel #tabs button[aria-selected="true"] {color:var(--text);border-bottom-color:var(--blue);background:var(--inset)}
+.dreamy-panel section[data-pane] {display:grid;gap:12px;min-width:0}
+.dreamy-panel .card {background:var(--inset);border:1px solid var(--edge);border-radius:10px;padding:11px 12px;display:grid;gap:8px;min-width:0}
+.dreamy-panel .card > * {min-width:0}
+.dreamy-panel .card h2 {font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.dreamy-panel .card label.plain {font-weight:600;font-size:13px}
+.dreamy-panel .card .selection-preview {background:var(--surface);padding:8px 10px}
+.dreamy-panel .card.folder {padding:11px 12px}
+.dreamy-panel .path {font-size:12px;color:var(--text);overflow-wrap:anywhere}
+.dreamy-panel .lead {margin-bottom:-2px}
+.dreamy-panel label.check {display:flex;align-items:center;font-weight:500}
+.dreamy-panel .two {display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.dreamy-panel .two label {font-size:12px}
+.dreamy-panel button.link {width:auto;min-height:0;border:0;background:none;padding:0;color:var(--blue);font-weight:600;font-size:12px;text-align:left;justify-self:start}
+.dreamy-panel .row-between {display:flex;justify-content:space-between;align-items:center;gap:8px}
+.dreamy-panel .choice {display:flex;align-items:flex-start;gap:8px;font-weight:500;cursor:pointer;padding:8px 10px;border:1px solid var(--edge);border-radius:9px;background:var(--surface)}
+.dreamy-panel .choice:has(input:checked) {border-color:var(--blue)}
+.dreamy-panel .choice input {margin-top:3px}
+.dreamy-panel .choice b {display:block;font-weight:650}
+.dreamy-panel .choice small {display:block;color:var(--muted);font-size:12px;font-weight:400}
+.dreamy-panel .sources {list-style:none;margin:0;padding:0;display:grid;gap:4px;max-height:180px;overflow-y:auto}
+.dreamy-panel .sources li {display:grid;grid-template-columns:minmax(0,1fr) auto 26px;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--edge);border-radius:8px;padding:5px 6px 5px 10px;font-size:12px}
+.dreamy-panel .sources .name {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dreamy-panel .sources .count {color:var(--muted)}
+.dreamy-panel .sources button {width:26px;min-height:26px;padding:0;border-radius:6px}
+.dreamy-panel details.card > summary {font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+.dreamy-panel details.card[open] > :not(summary) {margin-top:2px}
+.dreamy-panel #epub-dest-box {display:grid;gap:8px;padding-left:4px}
+.dreamy-panel .body, .dreamy-panel section[data-pane], .dreamy-panel .card {align-content:start}
+.dreamy-panel .two {align-items:end}

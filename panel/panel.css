@@ -1,0 +1,42 @@
+body.dreamy-panel {
+ height:100vh;min-height:440px;margin:0;display:flex;flex-direction:column;
+}
+.dreamy-panel > header {flex:none}
+.dreamy-panel .body > * {min-width:0}
+.dreamy-panel .reading, .dreamy-panel .selection-preview {
+ background:var(--inset);border:1px solid var(--edge);border-radius:9px;padding:10px 12px;
+}
+.dreamy-panel .reading strong {display:block;margin-top:2px;font-size:18px}
+.dreamy-panel .hint {color:var(--muted);font-size:12px}
+.dreamy-panel label {display:block;font-weight:600}
+.dreamy-panel input:not([type="checkbox"]), .dreamy-panel select, .dreamy-panel textarea {
+ display:block;width:100%;margin-top:5px;padding:8px 10px;font:inherit;color:var(--text);
+ background:#0e1723;border:1px solid var(--edge);border-radius:8px;
+}
+.dreamy-panel textarea {resize:vertical}
+.dreamy-panel input[type="checkbox"] {accent-color:var(--blue);margin-inline:0 6px}
+.dreamy-panel summary {color:var(--muted);cursor:pointer}
+.dreamy-panel details[open] > :not(summary) {margin-top:7px}
+.dreamy-panel #selection-help:not(:empty) {margin-top:4px}
+.dreamy-panel #error {color:var(--danger);overflow-wrap:anywhere}
+.dreamy-panel #error:empty {display:none}
+.dreamy-panel #view-export {margin-top:8px}
+
+@media (max-height: 760px) {
+ .dreamy-panel #activity > .body {gap:5px;padding-block:6px}
+ .dreamy-panel #availability {margin-top:0}
+ .dreamy-panel #activity .batch-counts > div {padding-block:5px}
+ .dreamy-panel > header {padding-block:7px}
+ .dreamy-panel #activity footer {padding-block:6px 8px}
+}
+
+.dreamy-panel #browser {display:flex;align-items:center;gap:6px;padding:8px 16px;border-bottom:1px solid var(--edge)}
+.dreamy-panel #browser button {width:34px;min-height:30px;padding:2px}
+.dreamy-panel #where {flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-left:4px}
+.dreamy-panel .folder {background:var(--inset);border:1px solid var(--edge);border-radius:9px;padding:10px 12px}
+.dreamy-panel .folder p {overflow-wrap:anywhere}
+.dreamy-panel .folder-buttons {display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.dreamy-panel .folder-buttons button {min-height:32px}
+.dreamy-panel .body {overflow-y:auto}
+.dreamy-panel #form {display:flex;flex-direction:column;flex:1;min-height:0}
+.dreamy-panel #form .body {flex:1;min-height:0}

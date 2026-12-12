@@ -1,0 +1,476 @@
+'use strict';
+const {app, BaseWindow, WebContentsView, ipcMain, session, dialog, shell, Menu} = require('electron');
+const path = require('node:path');
+const fs = require('node:fs');
+const {randomUUID} = require('node:crypto');
+
+const SITE = 'https://dreamy-translations.com';
+const PARTITION = 'persist:dreamy';
+const PANEL_WIDTH = 400;
+const TEST = process.env.DREAMY_TEST === '1';
+
+// Test mode points the site's name at a local mock server. It is only ever
+// switched on by environment variables, never by anything in the app.
+if (TEST) {
+ app.commandLine.appendSwitch('host-resolver-rules', `MAP dreamy-translations.com 127.0.0.1:${process.env.DREAMY_TEST_PORT}`);
+ app.commandLine.appendSwitch('ignore-certificate-errors');
+ app.commandLine.appendSwitch('no-sandbox');
+ app.commandLine.appendSwitch('no-proxy-server');
+ if (process.env.DREAMY_TEST_USERDATA) app.setPath('userData', process.env.DREAMY_TEST_USERDATA);
+}
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+
+const DreamySelection = require('./lib/selection.js');
+const DreamyAvailability = require('./lib/availability.js');
+const {createRunner, describeDroppedImages} = require('./lib/runner.js');
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+let win, panel, ses;
+let primary = null, foreground = null;
+const slots = new Set();
+let lastRun = null;
+let currentJob = null;
+let settings = {};
+
+// ---- settings ---------------------------------------------------------------
+const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
+function loadSettings() {
+ try {settings = JSON.parse(fs.readFileSync(settingsFile(), 'utf8'));} catch {settings = {};}
+ if (typeof settings.outDir !== 'string' || !settings.outDir) {
+  settings.outDir = path.join(app.getPath('downloads'), 'Dreamy Chapters');
+ }
+ if (process.env.DREAMY_TEST_OUT) settings.outDir = process.env.DREAMY_TEST_OUT;
+}
+function saveSettings() {
+ try {
+  fs.mkdirSync(path.dirname(settingsFile()), {recursive: true});
+  fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 1));
+ } catch (error) {console.error(error);}
+}
+
+// ---- scripts that run inside the chapter page ------------------------------
+let scriptBundle = null;
+function bundle() {
+ if (scriptBundle) return scriptBundle;
+ const read = file => fs.readFileSync(path.join(__dirname, file), 'utf8');
+ const files = [
+  'vendor/fork/dreamy-cleanup.js', 'vendor/fork/dreamy-capture.js', 'vendor/fork/dreamy-webp.js',
+  'vendor/fork/jszip.js', 'vendor/fork/readability.js', 'vendor/fork/utils.js',
+  'vendor/fork/cssSanitizer.js', 'vendor/fork/sanitizeHtml.js', 'vendor/fork/extractHtml.js',
+  'vendor/fork/saveEbook.js', 'vendor/companion/assets.js', 'vendor/companion/chapter-jumps.js',
+  'lib/page-glue.js'
+ ];
+ // One script, so top-level declarations are shared the way they are between
+ // an extension's content scripts.
+ scriptBundle = files.map(file => `${read(file)}\n;\n//# sourceURL=dreamy://${file}\n`).join('\n');
+ return scriptBundle;
+}
+
+// ---- pages ------------------------------------------------------------------
+function readerPreferences() {
+ return {
+  partition: PARTITION,
+  preload: path.join(__dirname, 'preload-reader.js'),
+  contextIsolation: true, sandbox: true, nodeIntegration: false,
+  backgroundThrottling: false, spellcheck: false
+ };
+}
+
+function bounds() {
+ const {width, height} = win.getContentBounds();
+ return {x: PANEL_WIDTH, y: 0, width: Math.max(200, width - PANEL_WIDTH), height};
+}
+
+function layout() {
+ if (!win || win.isDestroyed()) return;
+ const {height} = win.getContentBounds();
+ panel.setBounds({x: 0, y: 0, width: PANEL_WIDTH, height});
+ for (const slot of slots) slot.view.setBounds(bounds());
+}
+
+function isSiteUrl(url) {
+ try {return new URL(url).origin === SITE;} catch {return false;}
+}
+
+function createSlot() {
+ const view = new WebContentsView({webPreferences: readerPreferences()});
+ const wc = view.webContents;
+ const slot = {id: randomUUID(), view, wc, url: '', busy: false, helloWaiters: []};
+ slots.add(slot);
+ win.contentView.addChildView(view, 0);
+ view.setBounds(bounds());
+ wc.setUserAgent(wc.getUserAgent().replace(/ Electron\/\S+/, '').replace(/ dreamy-chapter-saver\/\S+/i, ''));
+
+ // Same-site links stay in this page. Anything else opens in a normal window
+ // (sign-in pop-ups need the shared session) or the system browser.
+ wc.setWindowOpenHandler(({url}) => {
+  if (isSiteUrl(url)) {
+   wc.loadURL(url);
+   return {action: 'deny'};
+  }
+  if (/^https?:/i.test(url)) return {action: 'allow', overrideBrowserWindowOptions: {width: 520, height: 720, webPreferences: {partition: PARTITION, sandbox: true, contextIsolation: true}}};
+  return {action: 'deny'};
+ });
+ const nav = (_event, url, ...rest) => {
+  slot.url = url;
+  runner.pageNavigated(slot, url);
+  if (slot === foreground) sendReader();
+ };
+ wc.on('did-navigate', nav);
+ wc.on('did-navigate-in-page', (_event, url, isMainFrame) => {if (isMainFrame !== false) nav(_event, url);});
+ wc.on('page-title-updated', () => {if (slot === foreground) sendReader();});
+ wc.on('did-start-navigation', (event, ...legacy) => {
+  const details = event && typeof event.isMainFrame === 'boolean' ? event : {isMainFrame: legacy[2], isSameDocument: legacy[1]};
+  if (details.isMainFrame && !details.isSameDocument) failPending(wc.id, 'The chapter page navigated away.');
+ });
+ wc.on('render-process-gone', () => failPending(wc.id, 'The chapter page crashed.'));
+ wc.on('destroyed', () => {failPending(wc.id, 'The chapter page was closed.'); slots.delete(slot);});
+ return slot;
+}
+
+function disposeSlot(slot) {
+ if (!slots.has(slot)) return;
+ slots.delete(slot);
+ try {win.contentView.removeChildView(slot.view);} catch {}
+ failPending(slot.wc.id, 'The chapter page was closed.');
+ if (!slot.wc.isDestroyed()) slot.wc.close();
+}
+
+function front(slot) {
+ if (!slots.has(slot)) return;
+ foreground = slot;
+ win.contentView.addChildView(slot.view);
+ slot.view.setBounds(bounds());
+ sendReader();
+}
+
+function sendReader() {
+ if (!foreground || foreground.wc.isDestroyed() || !panel || panel.webContents.isDestroyed()) return;
+ const title = foreground.wc.getTitle();
+ const url = foreground.wc.getURL();
+ if (win && title) win.setTitle(`${title} — Dreamy Chapter Saver`);
+ panel.webContents.send('app:reader', {url, title, canGoBack: foreground.wc.navigationHistory.canGoBack(), canGoForward: foreground.wc.navigationHistory.canGoForward()});
+}
+
+// Loads a page and waits until the app's code inside it is answering.
+async function load(slot, url, options = {}) {
+ slot.url = url;
+ const hello = options.quiet ? null : new Promise(resolve => slot.helloWaiters.push(resolve));
+ try {
+  await slot.wc.loadURL(url);
+ } catch (error) {
+  if (error && error.code === 'ERR_ABORTED') throw Error('The page was interrupted while loading.');
+  throw Error(`Could not load ${url} (${error && error.message || error}).`);
+ }
+ if (hello) {
+  const arrived = await Promise.race([hello, sleep(20000).then(() => null)]);
+  if (!arrived) {
+   throw Error('The chapter page did not load as expected. It may need a sign-in or a check from the site; finish it in the window, then start again.');
+  }
+ }
+}
+
+// ---- talking to the pages ---------------------------------------------------
+const pending = new Map();
+let rpcSeq = 0;
+function rpc(slot, method, args = [], timeoutMs = 30000) {
+ return new Promise((resolve, reject) => {
+  if (slot.wc.isDestroyed()) return reject(Error('The chapter page was closed.'));
+  const id = ++rpcSeq;
+  const entry = {resolve, reject, wcId: slot.wc.id, timer: null};
+  if (timeoutMs > 0) {
+   entry.timer = setTimeout(() => {pending.delete(id); reject(Error('The chapter page did not respond.'));}, timeoutMs);
+  }
+  pending.set(id, entry);
+  slot.wc.send('rpc', {id, method, args});
+ });
+}
+function failPending(wcId, message) {
+ for (const [id, entry] of pending) {
+  if (entry.wcId !== wcId) continue;
+  clearTimeout(entry.timer);
+  pending.delete(id);
+  entry.reject(Error(message));
+ }
+}
+const slotOf = sender => [...slots].find(slot => slot.wc === sender);
+function fromReader(event) {
+ const slot = slotOf(event.sender);
+ return slot && event.senderFrame === event.sender.mainFrame && isSiteUrl(event.senderFrame.url) ? slot : null;
+}
+ipcMain.on('rpc-reply', (event, message) => {
+ const entry = pending.get(message && message.id);
+ if (!entry || entry.wcId !== event.sender.id || !fromReader(event)) return;
+ pending.delete(message.id);
+ clearTimeout(entry.timer);
+ if (message.error) entry.reject(Error(message.error)); else entry.resolve(message.result);
+});
+ipcMain.on('reader-hello', event => {
+ const slot = fromReader(event);
+ if (!slot) return;
+ for (const resolve of slot.helloWaiters.splice(0)) resolve(true);
+});
+ipcMain.on('reader-scripts', event => {
+ event.returnValue = fromReader(event) ? bundle() : '';
+});
+ipcMain.on('app-version', event => {event.returnValue = app.getVersion();});
+ipcMain.on('reader-escape', event => {if (fromReader(event)) runner.stop();});
+ipcMain.on('reader-error', (event, text) => {if (fromReader(event)) console.error('Page script error:', text);});
+ipcMain.on('reader-heartbeat', (event, message) => {
+ if (currentJob && fromReader(event) && event.sender === currentJob.wc && message.jobId === currentJob.jobId) currentJob.lastBeat = Date.now();
+});
+ipcMain.on('reader-done', (event, message) => {
+ if (currentJob && fromReader(event) && event.sender === currentJob.wc && message.jobId === currentJob.jobId) {
+  currentJob.resolveDone(message);
+ }
+});
+
+// ---- saving the file --------------------------------------------------------
+function safeName(name) {
+ const cleaned = path.basename(String(name || 'chapter.epub')).replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').replace(/^\.+/, '_').slice(0, 180);
+ return cleaned || 'chapter.epub';
+}
+function uniquePath(dir, name) {
+ const ext = path.extname(name), base = name.slice(0, name.length - ext.length);
+ let candidate = path.join(dir, name);
+ for (let n = 1; fs.existsSync(candidate); n++) candidate = path.join(dir, `${base} (${n})${ext}`);
+ return candidate;
+}
+function watchDownloads() {
+ ses.on('will-download', (_event, item, wc) => {
+  const job = currentJob;
+  // Anything the user downloads from the site by hand keeps its normal prompt.
+  if (!job || job.wc !== wc || job.downloadStarted || !/\.epub$/i.test(item.getFilename())) return;
+  job.downloadStarted = true;
+  fs.mkdirSync(settings.outDir, {recursive: true});
+  const target = uniquePath(settings.outDir, safeName(item.getFilename()));
+  item.setSavePath(target);
+  item.once('done', (_e, state) => job.resolveDownload({path: target, state}));
+ });
+}
+
+async function exportChapter(slot, {chapter, webp, onJob}) {
+ const jobId = randomUUID();
+ onJob(jobId);
+ const job = {jobId, wc: slot.wc, lastBeat: Date.now(), downloadStarted: false};
+ job.done = new Promise(resolve => {job.resolveDone = resolve;});
+ job.download = new Promise(resolve => {job.resolveDownload = resolve;});
+ currentJob = job;
+ let watchdog;
+ const stalled = new Promise((_, reject) => {
+  watchdog = setInterval(() => {
+   if (Date.now() - job.lastBeat > 30000) reject(Error('The capture stopped responding.'));
+  }, 1000);
+ });
+ stalled.catch(() => {});
+ const work = (async () => {
+  const capture = await rpc(slot, 'extract', [{jobId, webp}], 0);
+  job.lastBeat = Date.now();
+  if (!capture || capture.dreamyLocalCapture !== true) throw Error('This page could not be read for exporting.');
+  if (!capture.hasContent) throw Error(`Chapter ${chapter} had no readable content. Nothing was saved.`);
+  const dropped = describeDroppedImages(capture.droppedImages);
+  if (dropped) throw Error(`${dropped} The run stopped without exporting or advancing. Check the images and try again.`);
+  const built = await rpc(slot, 'build', [{jobId}], 30000);
+  if (!built || built.ok !== true) throw Error('The captured chapter could not be passed to the EPUB builder. Refresh the chapter and try again.');
+  const done = await job.done;
+  if (done.error) throw Error(done.error);
+  const outcome = await Promise.race([job.download, sleep(60000).then(() => null)]);
+  if (!outcome) throw Error('The EPUB was built but Electron never started saving it.');
+  if (outcome.state !== 'completed') throw Error(`The file could not be saved (${outcome.state}).`);
+  const info = done.file || {};
+  let size;
+  try {size = fs.statSync(outcome.path).size;} catch {throw Error('The saved file is missing.');}
+  if (Number.isSafeInteger(info.sizeBytes) && info.sizeBytes !== size) {
+   throw Error(`The saved file is ${size} bytes but ${info.sizeBytes} were built. It may be incomplete.`);
+  }
+  return {...info, sizeBytes: Number.isSafeInteger(info.sizeBytes) ? info.sizeBytes : size, filename: path.basename(outcome.path), path: outcome.path};
+ })();
+ try {
+  return await Promise.race([work, stalled]);
+ } finally {
+  clearInterval(watchdog);
+  work.catch(() => {});
+  if (currentJob === job) currentJob = null;
+ }
+}
+
+// ---- the run ----------------------------------------------------------------
+const runner = createRunner({
+ readerUrl: () => foreground ? foreground.wc.getURL() : '',
+ primarySlot: () => primary,
+ setPrimary: slot => {primary = slot;},
+ newSlot: createSlot,
+ disposeSlot,
+ front,
+ load,
+ rpc,
+ exportChapter,
+ publish: run => {
+  lastRun = run;
+  if (panel && !panel.webContents.isDestroyed()) panel.webContents.send('app:run', run);
+  const active = !!run && run.status === 'running';
+  for (const slot of slots) if (!slot.wc.isDestroyed()) slot.wc.send('run-active', active);
+ },
+ ended: run => {if (process.env.DREAMY_TEST_RUN) testFinished(run);}
+});
+
+async function availability(slug) {
+ if (typeof slug !== 'string' || !/^[\w-]+$/.test(slug)) return null;
+ const controller = new AbortController();
+ const timer = setTimeout(() => controller.abort(), 10000);
+ try {
+  const response = await ses.fetch(`${SITE}/novel/${slug}`, {signal: controller.signal, redirect: 'error', cache: 'no-cache', credentials: 'omit'});
+  return response.ok ? DreamyAvailability.parse(await response.text(), slug) : null;
+ } catch {
+  return null;
+ } finally {
+  clearTimeout(timer);
+ }
+}
+
+function selectionInput(m) {
+ const number = value => typeof value === 'number' ? value : NaN;
+ return {
+  mode: String(m.mode || 'current-last'), first: number(m.first), last: number(m.last), count: number(m.count),
+  list: typeof m.list === 'string' ? m.list : '', speed: String(m.speed || 'standard'),
+  webp: m.webp === undefined ? true : m.webp === true,
+  loadDelay: number(m.loadDelay), saveDelay: number(m.saveDelay)
+ };
+}
+
+function registerPanelIpc() {
+ const fromPanel = event => event.sender === panel.webContents;
+ const guard = handler => async (event, ...args) => {
+  if (!fromPanel(event)) return {error: 'Not allowed.'};
+  try {return await handler(...args);} catch (error) {return {error: error.message};}
+ };
+ ipcMain.handle('app:state', guard(() => ({
+  run: lastRun, readerUrl: foreground ? foreground.wc.getURL() : '', outDir: settings.outDir, version: app.getVersion()
+ })));
+ ipcMain.handle('app:start', guard(m => runner.start(selectionInput(m || {}))));
+ ipcMain.handle('app:stop', guard(id => runner.stop(typeof id === 'string' ? id : undefined)));
+ ipcMain.handle('app:availability', guard(slug => availability(slug)));
+ ipcMain.handle('app:choose-dir', guard(async () => {
+  const result = await dialog.showOpenDialog(win, {title: 'Choose where to save EPUB files', defaultPath: settings.outDir, properties: ['openDirectory', 'createDirectory']});
+  if (!result.canceled && result.filePaths[0]) {
+   settings.outDir = result.filePaths[0];
+   saveSettings();
+  }
+  return {outDir: settings.outDir};
+ }));
+ ipcMain.handle('app:open-dir', guard(async () => {
+  fs.mkdirSync(settings.outDir, {recursive: true});
+  const problem = await shell.openPath(settings.outDir);
+  return problem ? {error: problem} : {};
+ }));
+ ipcMain.handle('app:nav', guard(action => {
+  if (!foreground) return {};
+  const history = foreground.wc.navigationHistory;
+  if (action === 'back' && history.canGoBack()) history.goBack();
+  else if (action === 'forward' && history.canGoForward()) history.goForward();
+  else if (action === 'reload') foreground.wc.reload();
+  else if (action === 'home') foreground.wc.loadURL(SITE + '/');
+  return {};
+ }));
+}
+
+// ---- window -----------------------------------------------------------------
+function buildMenu() {
+ const reload = () => foreground && foreground.wc.reload();
+ Menu.setApplicationMenu(Menu.buildFromTemplate([
+  ...(process.platform === 'darwin' ? [{role: 'appMenu'}] : []),
+  {label: 'File', submenu: [{label: 'Open save folder', click: () => {fs.mkdirSync(settings.outDir, {recursive: true}); shell.openPath(settings.outDir);}}, {type: 'separator'}, {role: 'quit'}]},
+  {label: 'Edit', submenu: [{role: 'undo'}, {role: 'redo'}, {type: 'separator'}, {role: 'cut'}, {role: 'copy'}, {role: 'paste'}, {role: 'selectAll'}]},
+  {label: 'View', submenu: [
+   {label: 'Reload page', accelerator: 'CmdOrCtrl+R', click: reload},
+   {label: 'Zoom in', accelerator: 'CmdOrCtrl+Plus', click: () => foreground && foreground.wc.setZoomLevel(foreground.wc.getZoomLevel() + 0.5)},
+   {label: 'Zoom out', accelerator: 'CmdOrCtrl+-', click: () => foreground && foreground.wc.setZoomLevel(foreground.wc.getZoomLevel() - 0.5)},
+   {label: 'Actual size', accelerator: 'CmdOrCtrl+0', click: () => foreground && foreground.wc.setZoomLevel(0)},
+   {type: 'separator'},
+   {label: 'Developer tools (page)', accelerator: 'CmdOrCtrl+Shift+I', click: () => foreground && foreground.wc.openDevTools({mode: 'detach'})}
+  ]}
+ ]));
+}
+
+async function createWindow() {
+ loadSettings();
+ ses = session.fromPartition(PARTITION);
+ watchDownloads();
+ // Pages may not use the camera, microphone, location and the like.
+ ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+ win = new BaseWindow({width: 1400, height: 900, minWidth: 900, minHeight: 560, title: 'Dreamy Chapter Saver', backgroundColor: '#101a27', icon: path.join(__dirname, 'build', 'icon.png')});
+ panel = new WebContentsView({webPreferences: {preload: path.join(__dirname, 'preload-panel.js'), contextIsolation: true, sandbox: true, nodeIntegration: false}});
+ win.contentView.addChildView(panel);
+ panel.webContents.setWindowOpenHandler(() => ({action: 'deny'}));
+ panel.webContents.on('will-navigate', event => event.preventDefault());
+ registerPanelIpc();
+ primary = createSlot();
+ foreground = primary;
+ layout();
+ win.on('resize', layout);
+ win.on('closed', () => app.quit());
+ buildMenu();
+ await panel.webContents.loadFile(path.join(__dirname, 'panel', 'index.html'));
+ const startUrl = process.env.DREAMY_START_URL || settings.lastUrl || SITE + '/';
+ primary.url = startUrl;
+ primary.wc.loadURL(startUrl).catch(() => {});
+ primary.wc.on('did-navigate', (_e, url) => {if (isSiteUrl(url) && runner.current()?.status !== 'running') {settings.lastUrl = url; saveSettings();}});
+ if (process.env.DREAMY_TEST_RUN) startTest();
+}
+
+// ---- test hooks (environment variables only) -------------------------------
+async function shot(name) {
+ if (!process.env.DREAMY_TEST_SHOTS) return;
+ fs.mkdirSync(process.env.DREAMY_TEST_SHOTS, {recursive: true});
+ for (const [label, view] of [['panel', panel], ['reader', foreground && foreground.view]]) {
+  if (!view) continue;
+  const image = await view.webContents.capturePage();
+  fs.writeFileSync(path.join(process.env.DREAMY_TEST_SHOTS, `${name}-${label}.png`), image.toPNG());
+ }
+}
+function startTest() {
+ const config = JSON.parse(process.env.DREAMY_TEST_RUN);
+ panel.webContents.on('console-message', event => console.log('PANEL-CONSOLE', event.level, event.message));
+ (async () => {
+  await load(primary, config.url);
+  await sleep(config.settleMs ?? 500);
+  if (config.ui) {
+   await sleep(800);
+   await shot('1-form');
+   await panel.webContents.executeJavaScript(`(()=>{const e=id=>document.getElementById(id);e('mode').value=${JSON.stringify(config.ui.mode)};e('mode').dispatchEvent(new Event('change'));e('first').value=${config.ui.first};e('last').value=${config.ui.last};e('speed').value=${JSON.stringify(config.ui.speed || 'standard')};e('start').click();})()`);
+   setTimeout(() => shot('2-running').catch(console.error), config.ui.shotAfterMs || 3500);
+   return;
+  }
+  const result = await runner.start(selectionInput(config.start));
+  if (config.stopWhenSaved) {
+   const timer = setInterval(() => {
+    const run = runner.current();
+    if (run && run.saved >= config.stopWhenSaved && run.status === 'running') {runner.stop(); clearInterval(timer);}
+   }, 20);
+  }
+  if (config.escapeAfterMs) {
+   setTimeout(() => {
+    foreground.wc.focus();
+    foreground.wc.sendInputEvent({type: 'keyDown', keyCode: 'Escape'});
+    foreground.wc.sendInputEvent({type: 'keyUp', keyCode: 'Escape'});
+   }, config.escapeAfterMs);
+  }
+  if (config.navigateAfterMs) {
+   setTimeout(() => foreground.wc.loadURL(`${SITE}/novel/${config.navigateSlug || 'x'}/chapter/1`), config.navigateAfterMs);
+  }
+ })().catch(error => {
+  fs.writeFileSync(config.result, JSON.stringify({startError: error.message}));
+  app.quit();
+ });
+}
+function testFinished(run) {
+ const config = JSON.parse(process.env.DREAMY_TEST_RUN);
+ setTimeout(async () => {
+  await shot('3-done').catch(console.error);
+  fs.writeFileSync(config.result, JSON.stringify({run, url: foreground && foreground.wc.getURL(), slots: slots.size}));
+  app.quit();
+ }, config.afterMs ?? 800);
+}
+
+app.whenReady().then(createWindow);
+app.on('window-all-closed', () => app.quit());

@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Dreamy Chapter Saver</title><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src file:; style-src file: 'unsafe-inline'; img-src file: data:"><link rel="stylesheet" href="panel.css"></head><body class="dreamy-panel">
+<header><span class="glyph" aria-hidden="true">↳</span><div><h1>Dreamy Chapter Saver</h1><p id="version" class="muted"></p></div></header>
+<nav id="browser" aria-label="Page"><button id="back" type="button" title="Back" aria-label="Back">◀</button><button id="forward" type="button" title="Forward" aria-label="Forward">▶</button><button id="reload" type="button" title="Reload page" aria-label="Reload page">⟳</button><button id="home" type="button" title="Dreamy Translations home" aria-label="Dreamy Translations home">⌂</button><span id="where" class="muted" title=""></span></nav>
+<form id="form">
+<div class="body">
+<div id="reading" class="reading" hidden><p class="muted">Reading now</p><strong id="reading-chapter"></strong></div>
+<label for="mode">Choose chapters<select id="mode"><option value="current-last" selected>Current chapter + last</option><option value="current-count">Current chapter + amount</option><option value="range">Starting and last chapter</option><option value="count">Starting chapter + amount</option><option value="custom">Custom chapter list</option></select></label>
+<div id="first-fields"><label for="first">Starting chapter</label><input id="first" type="number" min="0" step="1" value="1" required></div>
+<div id="last-fields"><label for="last">Last chapter</label><input id="last" type="number" min="0" step="1" value="10" required></div>
+<div id="count-fields" hidden><label for="amount">Number of chapters</label><input id="amount" type="number" min="1" max="1000" step="1" value="10" required disabled></div>
+<div id="current-count-fields" hidden><label for="additional-amount">Additional chapters</label><input id="additional-amount" type="number" min="0" max="999" step="1" value="0" required disabled></div>
+<div id="custom-fields" hidden><label for="list">Chapter numbers and ranges</label><textarea id="list" rows="3" maxlength="10000" placeholder="1,2,4,5,6,7-10,20-40" required disabled></textarea></div>
+<div class="selection-preview"><p id="range" aria-live="polite"></p><p id="selection-help" class="hint"></p></div>
+<label for="speed">Export speed<select id="speed"><option value="standard" selected>Standard</option><option value="fast">Fast</option><option value="turbo">Turbo</option></select></label>
+<p class="hint" id="fast-note" hidden>Loads one chapter ahead in a hidden page.</p>
+<div class="folder"><label>Save EPUB files to</label><p id="folder" class="muted"></p><div class="folder-buttons"><button id="choose" type="button">Change…</button><button id="open-folder" type="button">Open folder</button></div></div>
+<details><summary>Images</summary><label class="check"><input id="webp" type="checkbox" checked>Convert still images to WebP</label><p class="hint">Quality 90%, original dimensions. WebP only, without extra reader-compatibility copies. Keeps originals if conversion fails or is larger. Uncheck to keep original files.</p></details>
+<details><summary>Optional extra delays</summary><label for="load">Extra wait after content is ready (seconds)</label><input id="load" type="number" min="0" max="3" step="0.5" value="0" required><label for="after">Extra wait after export (seconds)</label><input id="after" type="number" min="0" max="2" step="0.5" value="0" required><p class="hint">Leave both at 0 for fastest saving. Text, images, and export completion are always checked.</p></details>
+<p id="error" role="alert"></p>
+</div>
+<footer><button id="start" class="primary" type="submit">Start saving</button><button id="view-export" type="button" hidden>View last export</button></footer>
+</form>
+<div id="activity" hidden></div>
+<script src="../lib/selection.js"></script><script src="../lib/availability.js"></script><script src="progress.js"></script><script src="panel.js"></script></body></html>

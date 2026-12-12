@@ -5,6 +5,7 @@ const path = require('node:path');
 const cases = [
  ['range, 8 at once, 24 chapters', {start: {mode: 'range', first: 0, last: 23, parallel: 8}, site: {last: 30}}, r => r.status === 'complete' && r.saved === 24 && r.files.length === 24],
  ['page styles hide navigation, comments and footer', {start: {mode: 'range', first: 1, last: 1, parallel: 1}}, r => r.saved === 1 && r.hasText && r.clutter === 0 && r.styleSheet],
+ ['a style rule that hides the chapter is left off', {start: {mode: 'range', first: 3, last: 4, parallel: 2}, site: {gridLayout: [3, 4]}}, r => r.saved === 2 && r.hasText && r.clutter === 0 && r.styleSheet && /div\.grid/.test(r.message) && !/Banners/.test(r.message)],
  ['titles are shortened to "Chapter …"', {start: {mode: 'range', first: 2, last: 2, parallel: 1}}, r => r.bookTitle === 'Chapter 2: The Title Of 2 (1)' && r.files[0] === 'Chapter 2_ The Title Of 2 (1).epub'],
  ['one at a time', {start: {mode: 'range', first: 1, last: 3, parallel: 1}}, r => r.status === 'complete' && r.saved === 3],
  ['current + last stops at the last chapter', {from: 5, start: {mode: 'current-last', parallel: 4}}, r => r.status === 'complete' && r.chapters.join() === '5,6,7,8,9,10,11,12' && r.files.length === 8],

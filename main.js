@@ -308,14 +308,40 @@ async function exportChapter(slot, {chapter, webp}) {
   // As Save as eBook does: the selected styles go on the page first, so what
   // they hide is left out of the capture, and their css becomes the chapter's
   // stylesheet (unless the page's own colours and fonts are kept).
+  // A style that hides the chapter text itself (or the box around it) is left
+  // off for this chapter: a broad rule such as "div.grid" can match the
+  // site's chapter layout, and would otherwise save an empty chapter.
   const styles = Styles.select(slot.wc.getURL(), settings.styleLibrary);
   const applied = [];
+  const skippedStyles = [];
+  const textLength = async () => (await rpc(slot, 'chapterText', [], 15000))?.length || 0;
+  const before = styles.length ? await textLength() : 0;
+  const hidesChapter = async () => before > 0 && await textLength() < before * 0.5;
   for (const style of styles) {
-   try {
-    insertedCss.push(await slot.wc.insertCSS(style.css));
+   let key;
+   try {key = await slot.wc.insertCSS(style.css);} catch {continue;}
+   if (!(await hidesChapter())) {
+    insertedCss.push(key);
     applied.push({css: style.css});
-   } catch {}
+    continue;
+   }
+   // Keep every rule of the style except the ones that hide the chapter.
+   await slot.wc.removeInsertedCSS(key).catch(() => {});
+   const kept = [];
+   for (const rule of Styles.splitRules(style.css)) {
+    let ruleKey;
+    try {ruleKey = await slot.wc.insertCSS(rule);} catch {continue;}
+    if (await hidesChapter()) {
+     await slot.wc.removeInsertedCSS(ruleKey).catch(() => {});
+     skippedStyles.push(`${style.title || 'Untitled style'}: ${rule.slice(0, rule.indexOf('{') > 0 ? rule.indexOf('{') : 80).trim()}`);
+    } else {
+     insertedCss.push(ruleKey);
+     kept.push(rule);
+    }
+   }
+   if (kept.length) applied.push({css: kept.join('\n')});
   }
+  job.skippedStyles = skippedStyles;
   const capture = await rpc(slot, 'extract', [{jobId, webp, includeStyle: settings.includeStyle, readerMode: settings.readerMode, shortTitles: settings.shortTitles, appliedStyles: applied}], 0);
   job.lastBeat = Date.now();
   if (!capture || capture.dreamyLocalCapture !== true) throw Error('This page could not be read for exporting.');
@@ -335,7 +361,7 @@ async function exportChapter(slot, {chapter, webp}) {
   if (Number.isSafeInteger(info.sizeBytes) && info.sizeBytes !== size) {
    throw Error(`The saved file is ${size} bytes but ${info.sizeBytes} were built. It may be incomplete.`);
   }
-  return {...info, sizeBytes: Number.isSafeInteger(info.sizeBytes) ? info.sizeBytes : size, filename: path.basename(outcome.path), path: outcome.path};
+  return {...info, sizeBytes: Number.isSafeInteger(info.sizeBytes) ? info.sizeBytes : size, filename: path.basename(outcome.path), path: outcome.path, skippedStyles: job.skippedStyles || []};
  })();
  try {
   return await Promise.race([work, stalled]);

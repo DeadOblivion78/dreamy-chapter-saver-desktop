@@ -5,7 +5,8 @@ globalThis.DreamyCapture = (() => {
  function stage(jobId,chapter) {
   const hasContent=!!chapter.content?.trim();
   pending=hasContent && !chapter.droppedImages?.length?{jobId,chapter}:null;
-  return {dreamyLocalCapture:true,hasContent,readerModeFailed:!!chapter.readerModeFailed,droppedImages:chapter.droppedImages || []};
+  const textLength=String(chapter.content||'').replace(/<[^>]*>/g,' ').replace(/&[a-z#0-9]+;/gi,' ').replace(/[\u200b-\u200d\ufeff]/g,'').replace(/\s+/g,' ').trim().length;
+  return {dreamyLocalCapture:true,hasContent,textLength,readerModeFailed:!!chapter.readerModeFailed,droppedImages:chapter.droppedImages || []};
  }
  function take(jobId) {
   if(!pending || pending.jobId!==jobId) return null;

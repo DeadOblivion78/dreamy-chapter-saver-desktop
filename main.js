@@ -295,6 +295,18 @@ function watchDownloads() {
  });
 }
 
+// A bug report for a chapter whose text the capture lost: the page's markup
+// and how the boxes around the chapter are displayed. Written next to the
+// EPUB files, in a "_reports" folder.
+async function writeDiagnostic(slot, chapter, extra) {
+ const info = await rpc(slot, 'diagnose', [], 15000);
+ const dir = path.join(settings.outDir, '_reports');
+ fs.mkdirSync(dir, {recursive: true});
+ const file = path.join(dir, `chapter-${chapter}-${Date.now()}.json`);
+ fs.writeFileSync(file, JSON.stringify({app: app.getVersion(), platform: process.platform, chapter, settings: {readerMode: settings.readerMode, includeStyle: settings.includeStyle}, ...extra, ...info}, null, 1));
+ return file;
+}
+
 async function exportChapter(slot, {chapter, webp}) {
  const jobId = randomUUID();
  const job = {jobId, wc: slot.wc, lastBeat: Date.now(), downloadStarted: false};
@@ -347,10 +359,34 @@ async function exportChapter(slot, {chapter, webp}) {
    if (kept.length) applied.push({css: kept.join('\n')});
   }
   job.skippedStyles = skippedStyles;
-  const capture = await rpc(slot, 'extract', [{jobId, webp, includeStyle: settings.includeStyle, readerMode: settings.readerMode, appliedStyles: applied}], 0);
+  const extract = readerMode => rpc(slot, 'extract', [{jobId, webp, includeStyle: settings.includeStyle, readerMode, appliedStyles: applied}], 0);
+  let capture = await extract(settings.readerMode);
   job.lastBeat = Date.now();
   if (!capture || capture.dreamyLocalCapture !== true) throw Error('This page could not be read for exporting.');
   if (!capture.hasContent) throw Error(`Chapter ${chapter} had no readable content. Nothing was saved.`);
+  // The saved copy must hold the chapter's text. If it lost most of it, look
+  // again after a moment (the page may still have been rebuilding itself),
+  // then try Reader mode, and never write a near-empty book.
+  const short = (result, onPage) => onPage > 200 && Number.isSafeInteger(result?.textLength) && result.textLength < onPage * 0.5;
+  let onPage = await textLength().catch(() => 0);
+  const attempts = [];
+  for (const readerMode of [settings.readerMode, settings.readerMode, true]) {
+   if (!short(capture, onPage)) break;
+   attempts.push(`${readerMode ? 'reader' : 'full page'}: ${capture.textLength}/${onPage}`);
+   await sleep(1000);
+   job.lastBeat = Date.now();
+   onPage = await textLength().catch(() => 0);
+   const retry = await extract(readerMode);
+   job.lastBeat = Date.now();
+   if (retry && retry.dreamyLocalCapture === true && retry.hasContent) {
+    capture = retry;
+    if (readerMode && !settings.readerMode && !short(retry, onPage)) job.usedReaderMode = true;
+   }
+  }
+  if (short(capture, onPage)) {
+   const report = await writeDiagnostic(slot, chapter, {attempts, capture: {textLength: capture.textLength}, onPage}).catch(() => null);
+   throw Error(`Chapter ${chapter}: the saved copy would hold only ${capture.textLength} of about ${onPage} characters of chapter text, so it was not saved.${report ? ` A report for fixing this was written to ${report}. Please send it.` : ''}`);
+  }
   const dropped = describeDroppedImages(capture.droppedImages);
   if (dropped) throw Error(`${dropped} The run stopped without exporting or advancing. Check the images and try again.`);
   const built = await rpc(slot, 'build', [{jobId, titles: settings.titles}], 30000);
@@ -366,7 +402,7 @@ async function exportChapter(slot, {chapter, webp}) {
   if (Number.isSafeInteger(info.sizeBytes) && info.sizeBytes !== size) {
    throw Error(`The saved file is ${size} bytes but ${info.sizeBytes} were built. It may be incomplete.`);
   }
-  return {...info, sizeBytes: Number.isSafeInteger(info.sizeBytes) ? info.sizeBytes : size, filename: path.basename(outcome.path), path: outcome.path, skippedStyles: job.skippedStyles || []};
+  return {...info, sizeBytes: Number.isSafeInteger(info.sizeBytes) ? info.sizeBytes : size, filename: path.basename(outcome.path), path: outcome.path, skippedStyles: [...(job.skippedStyles || []), ...(job.usedReaderMode ? ['Full-page capture (Reader mode used instead)'] : [])]};
  })();
  try {
   return await Promise.race([work, stalled]);
@@ -506,7 +542,15 @@ function buildMenu() {
  const reload = () => foreground && foreground.wc.reload();
  Menu.setApplicationMenu(Menu.buildFromTemplate([
   ...(process.platform === 'darwin' ? [{role: 'appMenu'}] : []),
-  {label: 'File', submenu: [{label: 'Open save folder', click: () => {fs.mkdirSync(settings.outDir, {recursive: true}); shell.openPath(settings.outDir);}}, {type: 'separator'}, {role: 'quit'}]},
+  {label: 'File', submenu: [{label: 'Open save folder', click: () => {fs.mkdirSync(settings.outDir, {recursive: true}); shell.openPath(settings.outDir);}}, {label: 'Save page report (for bug reports)', click: async () => {
+   if (!foreground) return;
+   try {
+    const file = await writeDiagnostic(foreground, 'current', {});
+    shell.showItemInFolder(file);
+   } catch (error) {
+    dialog.showErrorBox('Could not save a page report', String(error && error.message || error));
+   }
+  }}, {type: 'separator'}, {role: 'quit'}]},
   {label: 'Edit', submenu: [{role: 'undo'}, {role: 'redo'}, {type: 'separator'}, {role: 'cut'}, {role: 'copy'}, {role: 'paste'}, {role: 'selectAll'}]},
   {label: 'View', submenu: [
    {label: 'Reload page', accelerator: 'CmdOrCtrl+R', click: reload},

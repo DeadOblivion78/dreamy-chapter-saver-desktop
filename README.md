@@ -50,7 +50,11 @@ Chapters are styled the way Save as eBook — Dreamy Personal styles them. The a
 - **Table of contents**
 - **Book title shown in your library** (the EPUB's title metadata)
 
-## Speed
+## Chapters that lose their text
+
+Before an EPUB is written, the app checks that it holds at least half of the chapter text shown on the page. If not, it waits a second and captures again (twice), then tries Reader mode. If the text is still missing, the run stops instead of saving a near-empty book, and a report (`_reports/chapter-N-….json`: the page's markup and how the boxes around the chapter are displayed) is written to the save folder. **File > Save page report** writes the same report for the page you are looking at.
+
+
 
 Version 2.0 works on several chapters at the same time. Each one gets its own hidden page that loads it, waits for the text and images, and builds and writes its EPUB, independently of the others.
 

@@ -814,7 +814,18 @@ function replaceElementWithHTML(elem, html) {
 // the layout. Note that visibility:hidden and opacity:0 are *not* hidden by
 // this definition, which is what the css extraction has always relied on.
 function isElementVisible(elem) {
-    return !!(elem.offsetWidth || elem.offsetHeight || elem.getClientRects().length);
+    if (elem.offsetWidth || elem.offsetHeight || elem.getClientRects().length) {
+        return true;
+    }
+    // Dreamy desktop: an element with display: contents draws no box of its
+    // own, so it has no size and no rects, but its children are on screen.
+    // Treating it as hidden dropped whole chapters whose text sits inside such
+    // a wrapper. Its children are still checked one by one.
+    try {
+        return window.getComputedStyle(elem).display === 'contents';
+    } catch (e) {
+        return false;
+    }
 }
 
 function cssPropertyToCamelCase(name) {

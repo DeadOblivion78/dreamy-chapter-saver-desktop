@@ -23,6 +23,7 @@ app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 const DreamySelection = require('./lib/selection.js');
 const DreamyAvailability = require('./lib/availability.js');
 const {createRunner, describeDroppedImages} = require('./lib/runner.js');
+const Styles = require('./lib/styles.js');
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 let win, panel, ses;
@@ -49,6 +50,14 @@ let settings = {};
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 function loadSettings() {
  try {settings = JSON.parse(fs.readFileSync(settingsFile(), 'utf8'));} catch {settings = {};}
+ try {
+  settings.styleLibrary = settings.styleLibrary ? Styles.normalize(settings.styleLibrary) : Styles.defaultLibrary();
+ } catch (error) {
+  console.error(error);
+  settings.styleLibrary = {version: 2, entries: []};
+ }
+ settings.includeStyle = settings.includeStyle === true;
+ settings.readerMode = settings.readerMode === true;
  if (typeof settings.outDir !== 'string' || !settings.outDir) {
   settings.outDir = path.join(app.getPath('downloads'), 'Dreamy Chapters');
  }
@@ -286,6 +295,7 @@ async function exportChapter(slot, {chapter, webp}) {
  job.done = new Promise(resolve => {job.resolveDone = resolve;});
  job.download = new Promise(resolve => {job.resolveDownload = resolve;});
  jobs.set(slot.wc.id, job);
+ const insertedCss = [];
  let watchdog;
  const stalled = new Promise((_, reject) => {
   watchdog = setInterval(() => {
@@ -294,7 +304,18 @@ async function exportChapter(slot, {chapter, webp}) {
  });
  stalled.catch(() => {});
  const work = (async () => {
-  const capture = await rpc(slot, 'extract', [{jobId, webp}], 0);
+  // As Save as eBook does: the selected styles go on the page first, so what
+  // they hide is left out of the capture, and their css becomes the chapter's
+  // stylesheet (unless the page's own colours and fonts are kept).
+  const styles = Styles.select(slot.wc.getURL(), settings.styleLibrary);
+  const applied = [];
+  for (const style of styles) {
+   try {
+    insertedCss.push(await slot.wc.insertCSS(style.css));
+    applied.push({css: style.css});
+   } catch {}
+  }
+  const capture = await rpc(slot, 'extract', [{jobId, webp, includeStyle: settings.includeStyle, readerMode: settings.readerMode, appliedStyles: applied}], 0);
   job.lastBeat = Date.now();
   if (!capture || capture.dreamyLocalCapture !== true) throw Error('This page could not be read for exporting.');
   if (!capture.hasContent) throw Error(`Chapter ${chapter} had no readable content. Nothing was saved.`);
@@ -320,6 +341,7 @@ async function exportChapter(slot, {chapter, webp}) {
  } finally {
   clearInterval(watchdog);
   work.catch(() => {});
+  if (!slot.wc.isDestroyed()) for (const key of insertedCss) slot.wc.removeInsertedCSS(key).catch(() => {});
   if (jobs.get(job.wc.id) === job) jobs.delete(job.wc.id);
  }
 }
@@ -370,6 +392,10 @@ function selectionInput(m) {
  };
 }
 
+function styleState() {
+ return {styles: Styles.summary(settings.styleLibrary), includeStyle: settings.includeStyle, readerMode: settings.readerMode};
+}
+
 function registerPanelIpc() {
  const fromPanel = event => event.sender === panel.webContents;
  const guard = handler => async (event, ...args) => {
@@ -377,8 +403,39 @@ function registerPanelIpc() {
   try {return await handler(...args);} catch (error) {return {error: error.message};}
  };
  ipcMain.handle('app:state', guard(() => ({
-  run: lastRun, readerUrl: foreground ? foreground.wc.getURL() : '', outDir: settings.outDir, version: app.getVersion()
+  run: lastRun, readerUrl: foreground ? foreground.wc.getURL() : '', outDir: settings.outDir, version: app.getVersion(),
+  ...styleState()
  })));
+ ipcMain.handle('app:style-toggle', guard((id, enabled) => {
+  if (runner.current()?.status === 'running') throw Error('Change styles after the run.');
+  settings.styleLibrary = Styles.setEnabled(settings.styleLibrary, String(id), enabled === true);
+  saveSettings();
+  return styleState();
+ }));
+ ipcMain.handle('app:style-options', guard(options => {
+  if (runner.current()?.status === 'running') throw Error('Change styles after the run.');
+  if (options && typeof options.includeStyle === 'boolean') settings.includeStyle = options.includeStyle;
+  if (options && typeof options.readerMode === 'boolean') settings.readerMode = options.readerMode;
+  saveSettings();
+  return styleState();
+ }));
+ ipcMain.handle('app:style-import', guard(async () => {
+  if (runner.current()?.status === 'running') throw Error('Import styles after the run.');
+  const result = await dialog.showOpenDialog(win, {title: 'Import Save as eBook styles', properties: ['openFile'], filters: [{name: 'Styles export', extensions: ['json']}]});
+  if (result.canceled || !result.filePaths[0]) return styleState();
+  const stat = fs.statSync(result.filePaths[0]);
+  if (stat.size > 5 * 1024 * 1024) throw Error('That file is too large to be a styles export.');
+  const imported = Styles.fromExport(fs.readFileSync(result.filePaths[0], 'utf8'));
+  settings.styleLibrary = imported.library;
+  saveSettings();
+  return {...styleState(), imported: imported.library.entries.length, stripped: imported.stripped};
+ }));
+ ipcMain.handle('app:style-reset', guard(() => {
+  if (runner.current()?.status === 'running') throw Error('Change styles after the run.');
+  settings.styleLibrary = Styles.defaultLibrary();
+  saveSettings();
+  return styleState();
+ }));
  ipcMain.handle('app:start', guard(m => {
   skipExtras = !m || m.skipExtras !== false;
   return runner.start(selectionInput(m || {}));
@@ -472,6 +529,8 @@ function startTest() {
   await sleep(config.settleMs ?? 500);
   if (config.ui) {
    await sleep(800);
+   if (config.ui.openStyles) await panel.webContents.executeJavaScript(`document.getElementById('styles-section').open=true;document.getElementById('styles-section').scrollIntoView()`);
+   await sleep(200);
    await shot('1-form');
    await panel.webContents.executeJavaScript(`(()=>{const e=id=>document.getElementById(id);e('mode').value=${JSON.stringify(config.ui.mode)};e('mode').dispatchEvent(new Event('change'));e('first').value=${config.ui.first};e('last').value=${config.ui.last};e('parallel').value=${JSON.stringify(String(config.ui.parallel || 4))};e('start').click();})()`);
    setTimeout(() => shot('2-running').catch(console.error), config.ui.shotAfterMs || 3500);

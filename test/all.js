@@ -4,6 +4,7 @@ const {execFileSync} = require('node:child_process');
 const path = require('node:path');
 const cases = [
  ['range, 8 at once, 24 chapters', {start: {mode: 'range', first: 0, last: 23, parallel: 8}, site: {last: 30}}, r => r.status === 'complete' && r.saved === 24 && r.files.length === 24],
+ ['page styles hide navigation, comments and footer', {start: {mode: 'range', first: 1, last: 1, parallel: 1}}, r => r.saved === 1 && r.hasText && r.clutter === 0 && r.styleSheet],
  ['one at a time', {start: {mode: 'range', first: 1, last: 3, parallel: 1}}, r => r.status === 'complete' && r.saved === 3],
  ['current + last stops at the last chapter', {from: 5, start: {mode: 'current-last', parallel: 4}}, r => r.status === 'complete' && r.chapters.join() === '5,6,7,8,9,10,11,12' && r.files.length === 8],
  ['current + last stops at a locked chapter', {from: 5, start: {mode: 'current-last', parallel: 4}, site: {locked: [8]}}, r => r.status === 'complete' && r.chapters.join() === '5,6,7' && r.files.length === 3],

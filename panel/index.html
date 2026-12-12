@@ -15,6 +15,14 @@
 <p class="hint" id="parallel-note"></p>
 <label class="check"><input id="skip-extras" type="checkbox" checked>Skip ads and trackers while saving</label>
 <div class="folder"><label>Save EPUB files to</label><p id="folder" class="muted"></p><div class="folder-buttons"><button id="choose" type="button">Change…</button><button id="open-folder" type="button">Open folder</button></div></div>
+<details id="styles-section"><summary>Page styles <span id="styles-count" class="muted"></span></summary>
+<p class="hint">Same as Save as eBook's Style Library: enabled styles are put on the page before it is captured, what they hide is left out, and their CSS goes into the EPUB.</p>
+<ul id="styles-list" class="styles-list"></ul>
+<div class="folder-buttons"><button id="import-styles" type="button">Import styles…</button><button id="reset-styles" type="button">Reset to defaults</button></div>
+<p id="styles-note" class="hint"></p>
+<label class="check"><input id="include-style" type="checkbox">Keep the page's colours and fonts</label>
+<label class="check"><input id="reader-mode" type="checkbox">Reader mode (Readability: keep only the article)</label>
+</details>
 <details><summary>Images</summary><label class="check"><input id="webp" type="checkbox" checked>Convert still images to WebP</label><p class="hint">Quality 90%, original dimensions. WebP only, without extra reader-compatibility copies. Keeps originals if conversion fails or is larger. Uncheck to keep original files.</p></details>
 <details><summary>Optional extra delays</summary><label for="load">Extra wait after content is ready (seconds)</label><input id="load" type="number" min="0" max="3" step="0.5" value="0" required><label for="after">Extra wait after export (seconds)</label><input id="after" type="number" min="0" max="2" step="0.5" value="0" required><p class="hint">Leave both at 0 for fastest saving. Text, images, and export completion are always checked.</p></details>
 <p id="error" role="alert"></p>

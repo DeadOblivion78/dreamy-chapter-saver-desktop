@@ -1,0 +1,311 @@
+{
+    "kind": "save-as-ebook-styles",
+    "version": 2,
+    "exportedAt": 1797063847376,
+    "entries": [
+        {
+            "id": "builtin-hide-consent-banners",
+            "title": "Hide Banners & Overlays",
+            "description": "Removes the consent dialogs, sign-in walls, app prompts and modal surveys that sit over a page, and undoes the scroll lock they leave behind. A page that puts its own content in a dialog loses it too.",
+            "scope": "theme",
+            "match": {
+                "type": "domain",
+                "pattern": ""
+            },
+            "css": "#onetrust-banner-sdk, #onetrust-consent-sdk, #CybotCookiebotDialog, #usercentrics-root {\ndisplay: none !important;\n}\n.cc-window, .fc-consent-root, .qc-cmp2-container, .osano-cm-window {\ndisplay: none !important;\n}\n[id*=\"cookie-banner\"], [id*=\"cookie-consent\"], [class*=\"cookie-banner\"], [class*=\"cookie-consent\"] {\ndisplay: none !important;\n}\ndialog[open], [aria-modal=\"true\"], [role=\"alertdialog\"] {\ndisplay: none !important;\n}\n[class*=\"modal-overlay\"], [class*=\"modal-backdrop\"], [class*=\"popup-overlay\"], [class*=\"lightbox\"] {\ndisplay: none !important;\n}\n[class*=\"signup-modal\"], [class*=\"subscribe-modal\"], [class*=\"app-banner\"], [class*=\"smart-banner\"] {\ndisplay: none !important;\n}\nhtml, body {\noverflow: auto !important;\nposition: static !important;\n}\ndiv.glass {\n    display: none !important;\n}\n",
+            "enabled": true,
+            "priority": 0,
+            "tags": [
+                "cleanup"
+            ]
+        },
+        {
+            "id": "builtin-hide-ads",
+            "title": "Hide Ads & Sponsored Content",
+            "description": "Removes the in-page ad slots and the sponsored blocks beside them. The ad frames themselves never reach a book - what this takes out is the native units, the promoted rows and the space held open for them.",
+            "scope": "theme",
+            "match": {
+                "type": "domain",
+                "pattern": ""
+            },
+            "css": "[id*=\"google_ads\"], [id^=\"div-gpt-ad\"], [id*=\"taboola\"], [id*=\"outbrain\"] {\ndisplay: none !important;\n}\nins.adsbygoogle, [class*=\"adsbygoogle\"], [class*=\"advertisement\"], [class*=\"ad-slot\"], [class*=\"ad-unit\"], [class*=\"ad-container\"], [class*=\"ad-wrapper\"] {\ndisplay: none !important;\n}\n[class*=\"sponsored\"], [class*=\"promoted\"], [data-ad], [data-ad-slot] {\ndisplay: none !important;\n}\n[aria-label*=\"advertisement\" i], [aria-label*=\"sponsored\" i] {\ndisplay: none !important;\n}\n",
+            "enabled": true,
+            "priority": 0,
+            "tags": [
+                "cleanup"
+            ]
+        },
+        {
+            "id": "builtin-hide-navigation",
+            "title": "Hide Navigation",
+            "description": "Removes the site header, the menu bars and the breadcrumbs. A table of contents the page marked up as navigation goes with them.",
+            "scope": "theme",
+            "match": {
+                "type": "domain",
+                "pattern": ""
+            },
+            "css": "[role=\"banner\"], [class*=\"site-header\"], [class*=\"global-header\"], [class*=\"masthead\"], [id*=\"masthead\"] {\ndisplay: none !important;\n}\nnav[role=\"navigation\"], [class*=\"navbar\"], [class*=\"nav-bar\"], [class*=\"main-nav\"], [class*=\"site-nav\"], [class*=\"global-nav\"], [class*=\"menu-bar\"], [class*=\"mega-menu\"] {\ndisplay: none !important;\n}\n[class*=\"breadcrumb\"], [aria-label*=\"breadcrumb\" i], [class*=\"skip-link\"] {\ndisplay: none !important;\n}\n",
+            "enabled": true,
+            "priority": 0,
+            "tags": [
+                "cleanup"
+            ]
+        },
+        {
+            "id": "builtin-hide-sidebars",
+            "title": "Hide Sidebars",
+            "description": "Removes the side rails and everything parked in them. An aside inside the article is kept, since that is where pull quotes and author notes live.",
+            "scope": "theme",
+            "match": {
+                "type": "domain",
+                "pattern": ""
+            },
+            "css": "aside, [role=\"complementary\"], [class*=\"sidebar\"], [id*=\"sidebar\"], [class*=\"side-rail\"], [class*=\"side-bar\"] {\ndisplay: none !important;\n}\narticle aside, article [role=\"complementary\"] {\ndisplay: revert !important;\n}\n",
+            "enabled": true,
+            "priority": 0,
+            "tags": [
+                "cleanup"
+            ]
+        },
+        {
+            "id": "builtin-hide-footers",
+            "title": "Hide Footers",
+            "description": "Removes the site footer and the legal and corporate navigation in it. A footer inside the article is kept, since that is usually the byline and the licence.",
+            "scope": "theme",
+            "match": {
+                "type": "domain",
+                "pattern": ""
+            },
+            "css": "[role=\"contentinfo\"], [class*=\"site-footer\"], [class*=\"global-footer\"], [class*=\"page-footer\"], [class*=\"footer-nav\"], [class*=\"legal-nav\"], [id*=\"colophon\"] {\ndisplay: none !important;\n}\nbody > footer {\ndisplay: none !important;\n}\narticle footer, article [role=\"contentinfo\"] {\ndisplay: revert !important;\n}\n",
+            "enabled": true,
+            "priority": 0,
+            "tags": [
+                "cleanup"
+            ]
+        },
+        {
+            "id": "builtin-hide-comments",
+            "title": "Hide Comments",
+            "description": "Removes the comment thread and the reply forms under an article. Worth switching off when the discussion is what is being saved.",
+            "scope": "theme",
+            "match": {
+                "type": "domain",
+                "pattern": ""
+            },
+            "css": "#comments, #comment, #disqus_thread, #respond, [id*=\"comment-section\"], [id*=\"comments-section\"] {\ndisplay: none !important;\n}\n[class*=\"comments-area\"], [class*=\"comment-list\"], [class*=\"comment-thread\"], [class*=\"comment-section\"], [class*=\"comment-form\"] {\ndisplay: none !important;\n}\n[class*=\"disqus\"], [class*=\"livefyre\"], [class*=\"fb-comments\"], [data-component*=\"comments\"] {\ndisplay: none !important;\n}\n",
+            "enabled": true,
+            "priority": 0,
+            "tags": [
+                "cleanup"
+            ]
+        },
+        {
+            "id": "builtin-hide-related-content",
+            "title": "Hide Related & Recommended",
+            "description": "Removes the \"more stories\", \"read next\" and trending blocks, and the recommendation carousels wrapped around them.",
+            "scope": "theme",
+            "match": {
+                "type": "domain",
+                "pattern": ""
+            },
+            "css": "[class*=\"related-post\"], [class*=\"related-article\"], [class*=\"related-content\"], [class*=\"related-stories\"], [class*=\"more-stories\"], [class*=\"more-from\"] {\ndisplay: none !important;\n}\n[class*=\"recommend\"], [class*=\"read-next\"], [class*=\"up-next\"], [class*=\"you-may-also\"], [class*=\"most-popular\"], [class*=\"popular-posts\"], [class*=\"trending\"] {\ndisplay: none !important;\n}\n[aria-label*=\"related\" i], [aria-label*=\"recommended\" i] {\ndisplay: none !important;\n}\n",
+            "enabled": true,
+            "priority": 0,
+            "tags": [
+                "cleanup"
+            ]
+        },
+        {
+            "id": "builtin-hide-share-widgets",
+            "title": "Hide Share Widgets",
+            "description": "Removes the share bars and social buttons that sit around and between the paragraphs.",
+            "scope": "theme",
+            "match": {
+                "type": "domain",
+                "pattern": ""
+            },
+            "css": "[class*=\"share-button\"], [class*=\"share-bar\"], [class*=\"share-tools\"], [class*=\"social-share\"], [class*=\"sharedaddy\"], [class*=\"addtoany\"], [class*=\"addthis\"], [class*=\"sharethis\"] {\ndisplay: none !important;\n}\n[aria-label*=\"share\" i], [data-share] {\ndisplay: none !important;\n}\n",
+            "enabled": true,
+            "priority": 0,
+            "tags": [
+                "cleanup"
+            ]
+        },
+        {
+            "id": "builtin-hide-newsletter-prompts",
+            "title": "Hide Newsletter & Follow Prompts",
+            "description": "Removes the inline subscribe boxes, follow buttons and email capture forms an article is broken up by.",
+            "scope": "theme",
+            "match": {
+                "type": "domain",
+                "pattern": ""
+            },
+            "css": "[class*=\"newsletter\"], [class*=\"subscribe-form\"], [class*=\"subscribe-widget\"], [class*=\"signup-form\"], [class*=\"email-capture\"], [class*=\"mailing-list\"] {\ndisplay: none !important;\n}\n[class*=\"follow-button\"], [class*=\"follow-prompt\"], [class*=\"subscribe-button\"] {\ndisplay: none !important;\n}\n[aria-label*=\"subscribe\" i], [aria-label*=\"newsletter\" i] {\ndisplay: none !important;\n}\ndiv.mx-auto.h-full {\n    display: none !important;\n}\ndiv.fixed {\n    display: none !important;\n}\ndiv.min-h-screen main.pt-6 div.text-center {\n    display: none !important;\n}\nsection.w-full div.w-full div.flex div.cursor-pointer div.relative {\n    display: none !important;\n}\ndiv.grid {\n    display: none !important;\n}\n",
+            "enabled": true,
+            "priority": 0,
+            "tags": [
+                "cleanup"
+            ]
+        },
+        {
+            "id": "builtin-hide-embed-placeholders",
+            "title": "Hide Embed Placeholders",
+            "description": "Removes what an embed leaves behind. The players and frames themselves are never written to a book, so what is left without this is an empty box, a \"watch on\" link, or the fallback text of a quoted post.",
+            "scope": "theme",
+            "match": {
+                "type": "domain",
+                "pattern": ""
+            },
+            "css": "[class*=\"video-placeholder\"], [class*=\"video-wrapper\"], [class*=\"video-container\"], [class*=\"video-embed\"], [class*=\"jwplayer\"], [class*=\"video-js\"] {\ndisplay: none !important;\n}\n[class*=\"embed-container\"], [class*=\"responsive-embed\"], [class*=\"iframe-wrapper\"], [class*=\"embed-wrapper\"], figure[class*=\"embed\"] {\ndisplay: none !important;\n}\nblockquote.twitter-tweet, blockquote.instagram-media, blockquote.tiktok-embed, [class*=\"twitter-tweet\"], [class*=\"instagram-media\"] {\ndisplay: none !important;\n}\n",
+            "enabled": true,
+            "priority": 0,
+            "tags": [
+                "cleanup"
+            ]
+        },
+        {
+            "id": "builtin-hide-paywall-fades",
+            "title": "Hide Paywall Walls & Fades",
+            "description": "Removes the subscribe wall under a truncated article and the gradient that fades the text into it. It does not unlock anything - what the page never loaded cannot be saved.",
+            "scope": "theme",
+            "match": {
+                "type": "domain",
+                "pattern": ""
+            },
+            "css": "[class*=\"paywall\"], [class*=\"subscribe-wall\"], [class*=\"regwall\"], [class*=\"registration-wall\"], [class*=\"premium-gate\"], [class*=\"content-gate\"] {\ndisplay: none !important;\n}\n[class*=\"fade-out\"], [class*=\"fadeout\"], [class*=\"content-fade\"], [class*=\"gradient-overlay\"] {\ndisplay: none !important;\n}\narticle, [class*=\"article-body\"], [class*=\"post-content\"], [class*=\"entry-content\"] {\nfilter: none !important;\nmask-image: none !important;\n-webkit-mask-image: none !important;\nmax-height: none !important;\n}\n",
+            "enabled": true,
+            "priority": 0,
+            "tags": [
+                "cleanup"
+            ]
+        },
+        {
+            "id": "builtin-unstick-headers",
+            "title": "Unstick Headers",
+            "description": "Stops sticky and floating bars from being pinned, so they are captured once at the top instead of over the text.",
+            "scope": "theme",
+            "match": {
+                "type": "domain",
+                "pattern": ""
+            },
+            "css": "header, nav, [role=\"banner\"], [class*=\"sticky\"], [class*=\"fixed\"], [class*=\"floating\"] {\nposition: static !important;\n}\n[style*=\"position: fixed\"], [style*=\"position:fixed\"] {\nposition: static !important;\n}\n",
+            "enabled": false,
+            "priority": 0,
+            "tags": [
+                "cleanup"
+            ]
+        },
+        {
+            "id": "builtin-reveal-collapsed",
+            "title": "Reveal Collapsed Content",
+            "description": "Opens what the page folded away. A closed disclosure or an inactive tab is hidden, and hidden text is not captured at all - so without this it is missing from the book rather than merely collapsed.",
+            "scope": "theme",
+            "match": {
+                "type": "domain",
+                "pattern": ""
+            },
+            "css": "details:not([open]) > *:not(summary) {\ndisplay: block !important;\n}\ndetails:not([open])::details-content {\ncontent-visibility: visible !important;\n}\n[role=\"tabpanel\"][hidden], [role=\"tabpanel\"][aria-hidden=\"true\"] {\ndisplay: block !important;\n}\n",
+            "enabled": true,
+            "priority": 0,
+            "tags": [
+                "cleanup"
+            ]
+        },
+        {
+            "id": "builtin-theme-serif-reading",
+            "title": "Serif Reading",
+            "description": "A serif body face, a little larger, on looser lines.",
+            "scope": "theme",
+            "match": {
+                "type": "domain",
+                "pattern": ""
+            },
+            "css": "body, p, li, blockquote, td {\nfont-family: Georgia, \"Times New Roman\", serif !important;\nline-height: 1.7 !important;\n}\np, li, blockquote {\nfont-size: 18px !important;\n}\n",
+            "enabled": false,
+            "priority": 0,
+            "tags": [
+                "theme"
+            ]
+        },
+        {
+            "id": "builtin-theme-sans-reading",
+            "title": "Sans Serif Reading",
+            "description": "The same, with a sans serif body face.",
+            "scope": "theme",
+            "match": {
+                "type": "domain",
+                "pattern": ""
+            },
+            "css": "body, p, li, blockquote, td {\nfont-family: \"Helvetica Neue\", Helvetica, Arial, sans-serif !important;\nline-height: 1.7 !important;\n}\np, li, blockquote {\nfont-size: 18px !important;\n}\n",
+            "enabled": false,
+            "priority": 0,
+            "tags": [
+                "theme"
+            ]
+        },
+        {
+            "id": "builtin-theme-compact",
+            "title": "Compact",
+            "description": "Smaller type on tighter lines, for fitting more of a long page on a page.",
+            "scope": "theme",
+            "match": {
+                "type": "domain",
+                "pattern": ""
+            },
+            "css": "body, p, li, td {\nfont-size: 14px !important;\nline-height: 1.35 !important;\n}\n",
+            "enabled": false,
+            "priority": 0,
+            "tags": [
+                "theme"
+            ]
+        },
+        {
+            "id": "builtin-theme-large-print",
+            "title": "Large Print",
+            "description": "Larger type and heavier spacing throughout.",
+            "scope": "theme",
+            "match": {
+                "type": "domain",
+                "pattern": ""
+            },
+            "css": "body, p, li, td, blockquote {\nfont-size: 22px !important;\nline-height: 1.8 !important;\n}\nh1 {\nfont-size: 32px !important;\n}\nh2 {\nfont-size: 27px !important;\n}\n",
+            "enabled": false,
+            "priority": 0,
+            "tags": [
+                "theme"
+            ]
+        },
+        {
+            "id": "builtin-theme-force-light",
+            "title": "Force Light Background",
+            "description": "Dark text on a light page, whatever the page uses - a dark page is captured as dark, and prints as a black slab. Code blocks, quotations and callouts keep their own colours, so the highlighting in them survives.",
+            "scope": "theme",
+            "match": {
+                "type": "domain",
+                "pattern": ""
+            },
+            "css": "html, body {\nbackground-color: #ffffff !important;\nbackground-image: none !important;\ncolor: #111111 !important;\n}\narticle, main, section, header, footer, aside, nav, ul, ol, dl, table, tbody, tr {\nbackground-color: transparent !important;\nbackground-image: none !important;\n}\n#root, #app, #__next, #__nuxt, #page, #wrapper, #container, [class*=\"page-wrapper\"], [class*=\"site-wrapper\"], [class*=\"app-shell\"] {\nbackground-color: transparent !important;\nbackground-image: none !important;\n}\np, li, dd, dt, td, th, figcaption, h1, h2, h3, h4, h5, h6 {\nbackground-color: transparent !important;\ncolor: #111111 !important;\n}\na, a * {\ncolor: #0645ad !important;\n}\n",
+            "enabled": false,
+            "priority": 0,
+            "tags": [
+                "theme"
+            ]
+        },
+        {
+            "id": "builtin-theme-no-images",
+            "title": "Text Only",
+            "description": "Leaves the pictures out, for a smaller file and a text-only read. The figures they sat in are kept, so captions and attribution stay.",
+            "scope": "theme",
+            "match": {
+                "type": "domain",
+                "pattern": ""
+            },
+            "css": "img, picture, svg, canvas {\ndisplay: none !important;\n}\nfigure {\nbackground-image: none !important;\n}\n",
+            "enabled": false,
+            "priority": 0,
+            "tags": [
+                "theme"
+            ]
+        }
+    ]
+}

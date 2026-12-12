@@ -16,6 +16,10 @@ contextBridge.exposeInMainWorld('dreamyApp', {
  chooseDir: () => call('app:choose-dir'),
  openDir: () => call('app:open-dir'),
  nav: action => call('app:nav', action),
+ toggleStyle: (id, enabled) => call('app:style-toggle', id, enabled),
+ styleOptions: options => call('app:style-options', options),
+ importStyles: () => call('app:style-import'),
+ resetStyles: () => call('app:style-reset'),
  onRun: callback => subscribe('app:run', callback),
  onReader: callback => subscribe('app:reader', callback)
 });

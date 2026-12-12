@@ -32,6 +32,14 @@ On Linux, if Electron stops with a sandbox error, run `npx electron . --no-sandb
 
 If a file name already exists, the new one gets ` (1)`, ` (2)` and so on, as Chrome does.
 
+## Page styles
+
+Chapters are styled the way Save as eBook — Dreamy Personal styles them. The app runs the extension's own Style Library code. Before a chapter is captured, every enabled style is put on the page. Whatever the styles hide (navigation, sidebars, footers, comments, banners and so on) is left out of the EPUB, and the styles' CSS becomes the chapter's stylesheet.
+
+- The app starts with the styles exported from your extension (`styles/default-styles.json`): 12 cleanup styles on, the reading themes off.
+- **Page styles** in the sidebar lets you switch single styles on or off, **Import styles…** loads another export from the extension (it replaces the current set), and **Reset to defaults** goes back to the shipped set.
+- **Keep the page's colours and fonts** and **Reader mode** are the same two switches as in the extension's popup. Both are off by default, as in a fresh install.
+
 ## Speed
 
 Version 2.0 works on several chapters at the same time. Each one gets its own hidden page that loads it, waits for the text and images, and builds and writes its EPUB, independently of the others.
@@ -63,7 +71,6 @@ What stays the same: every chapter still gets the full readiness check (text, ev
 ## Not carried over
 
 - Save as eBook's own menus, chapter editor, style library and review-before-saving. Only the one-click chapter export is here.
-- Site styles and reader mode are off, as in a fresh extension install.
 
 ## Safety notes
 

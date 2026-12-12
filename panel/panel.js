@@ -131,8 +131,51 @@ el('open-folder').addEventListener('click',async()=>{
  const result=await dreamyApp.openDir();
  if(result?.error) el('error').textContent=result.error;
 });
+function renderStyles(state) {
+ if(!state || !Array.isArray(state.styles)) return;
+ const list=el('styles-list');
+ list.replaceChildren(...state.styles.map(style=>{
+  const item=document.createElement('li');
+  const label=document.createElement('label');
+  label.title=style.description || '';
+  const box=document.createElement('input');
+  box.type='checkbox';box.checked=style.enabled;
+  box.addEventListener('change',async()=>{
+   const result=await dreamyApp.toggleStyle(style.id,box.checked);
+   if(result?.error) {el('styles-note').textContent=result.error;box.checked=!box.checked;}
+   else renderStyles(result);
+  });
+  const tag=document.createElement('span');tag.className='tag';tag.textContent=style.scope==='site'?'site':(style.tags||[])[0]||'';
+  label.append(box,document.createTextNode(style.title),tag);
+  item.append(label);
+  return item;
+ }));
+ const on=state.styles.filter(style=>style.enabled).length;
+ el('styles-count').textContent=`· ${on} of ${state.styles.length} on`;
+ el('include-style').checked=!!state.includeStyle;
+ el('reader-mode').checked=!!state.readerMode;
+}
+for(const [id,key] of [['include-style','includeStyle'],['reader-mode','readerMode']]) {
+ el(id).addEventListener('change',async()=>{
+  const result=await dreamyApp.styleOptions({[key]:el(id).checked});
+  if(result?.error) el('styles-note').textContent=result.error; else renderStyles(result);
+ });
+}
+el('import-styles').addEventListener('click',async()=>{
+ const result=await dreamyApp.importStyles();
+ if(result?.error) {el('styles-note').textContent=result.error;return;}
+ renderStyles(result);
+ el('styles-note').textContent=result?.imported?`Imported ${result.imported} styles.${result.stripped?` Remote links were removed from ${result.stripped}.`:''}`:'';
+});
+el('reset-styles').addEventListener('click',async()=>{
+ const result=await dreamyApp.resetStyles();
+ if(result?.error) {el('styles-note').textContent=result.error;return;}
+ renderStyles(result);
+ el('styles-note').textContent='Back to the styles this app shipped with.';
+});
 (async()=>{
  const state=await dreamyApp.state();
+ renderStyles(state);
  el('version').textContent='Desktop version '+state.version;
  el('folder').textContent=state.outDir;el('folder').title=state.outDir;
  readerUrl=state.readerUrl || '';

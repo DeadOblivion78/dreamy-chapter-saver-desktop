@@ -70,7 +70,7 @@ What stays the same: every chapter still gets the full readiness check (text, ev
 
 ## Not carried over
 
-- Save as eBook's own menus, chapter editor, style library and review-before-saving. Only the one-click chapter export is here.
+- Save as eBook's own menus, chapter editor, style editor and review-before-saving. Styles can be switched on and off and imported, but not edited here.
 
 ## Safety notes
 

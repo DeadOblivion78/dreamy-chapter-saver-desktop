@@ -5,11 +5,21 @@ let showingProgress=false;
 let readerUrl='';
 DreamyProgress.addStyles(document.head);
 const progressView=DreamyProgress.create(el('activity'),actOnProgress);
-el('speed').addEventListener('change',()=>{
- const note=el('fast-note'),speed=el('speed').value;
- note.hidden=speed==='standard';
- note.textContent=speed==='turbo'?'Loads up to two chapters ahead in hidden pages. The site may record visits to chapters that are loaded ahead.':'Loads one chapter ahead in a hidden page. The site may record a visit to it.';
-});
+const saved=(()=>{try {return JSON.parse(localStorage.getItem('dreamy-options')||'{}');} catch {return {};}})();
+if(['1','2','3','4','6','8'].includes(String(saved.parallel))) el('parallel').value=String(saved.parallel);
+if(typeof saved.skipExtras==='boolean') el('skip-extras').checked=saved.skipExtras;
+if(typeof saved.webp==='boolean') el('webp').checked=saved.webp;
+function remember() {
+ localStorage.setItem('dreamy-options',JSON.stringify({parallel:Number(el('parallel').value),skipExtras:el('skip-extras').checked,webp:el('webp').checked}));
+}
+function describeParallel() {
+ const n=Number(el('parallel').value);
+ el('parallel-note').textContent=n===1?'One chapter at a time in the visible page.':`Loads and exports ${n} chapters at the same time in hidden pages. The site may record visits to chapters loaded ahead, even if you stop early.`;
+}
+el('parallel').addEventListener('change',()=>{describeParallel();remember();});
+el('skip-extras').addEventListener('change',remember);
+el('webp').addEventListener('change',remember);
+describeParallel();
 function selectionInput() {
  const mode=el('mode').value;
  const countField=mode==='current-count'?'additional-amount':'amount';
@@ -75,7 +85,7 @@ function render(run) {
 el('form').addEventListener('submit',async event=>{
  event.preventDefault();el('error').textContent='';el('start').disabled=true;
  try {
-  const result=await dreamyApp.start({speed:el('speed').value,...selectionInput(),webp:el('webp').checked,loadDelay:Number(el('load').value),saveDelay:Number(el('after').value)});
+  const result=await dreamyApp.start({parallel:Number(el('parallel').value),skipExtras:el('skip-extras').checked,...selectionInput(),webp:el('webp').checked,loadDelay:Number(el('load').value),saveDelay:Number(el('after').value)});
   if(result?.error) el('error').textContent=result.error;
  } catch(error) {el('error').textContent=error.message;}
  finally {el('start').disabled=false;}

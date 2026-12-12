@@ -11,8 +11,9 @@
 <div id="current-count-fields" hidden><label for="additional-amount">Additional chapters</label><input id="additional-amount" type="number" min="0" max="999" step="1" value="0" required disabled></div>
 <div id="custom-fields" hidden><label for="list">Chapter numbers and ranges</label><textarea id="list" rows="3" maxlength="10000" placeholder="1,2,4,5,6,7-10,20-40" required disabled></textarea></div>
 <div class="selection-preview"><p id="range" aria-live="polite"></p><p id="selection-help" class="hint"></p></div>
-<label for="speed">Export speed<select id="speed"><option value="standard" selected>Standard</option><option value="fast">Fast</option><option value="turbo">Turbo</option></select></label>
-<p class="hint" id="fast-note" hidden>Loads one chapter ahead in a hidden page.</p>
+<label for="parallel">Chapters at once<select id="parallel"><option value="1">1 (one page, slowest)</option><option value="2">2</option><option value="3">3</option><option value="4" selected>4 (recommended)</option><option value="6">6</option><option value="8">8 (fastest, most memory)</option></select></label>
+<p class="hint" id="parallel-note"></p>
+<label class="check"><input id="skip-extras" type="checkbox" checked>Skip ads and trackers while saving</label>
 <div class="folder"><label>Save EPUB files to</label><p id="folder" class="muted"></p><div class="folder-buttons"><button id="choose" type="button">Change…</button><button id="open-folder" type="button">Open folder</button></div></div>
 <details><summary>Images</summary><label class="check"><input id="webp" type="checkbox" checked>Convert still images to WebP</label><p class="hint">Quality 90%, original dimensions. WebP only, without extra reader-compatibility copies. Keeps originals if conversion fails or is larger. Uncheck to keep original files.</p></details>
 <details><summary>Optional extra delays</summary><label for="load">Extra wait after content is ready (seconds)</label><input id="load" type="number" min="0" max="3" step="0.5" value="0" required><label for="after">Extra wait after export (seconds)</label><input id="after" type="number" min="0" max="2" step="0.5" value="0" required><p class="hint">Leave both at 0 for fastest saving. Text, images, and export completion are always checked.</p></details>

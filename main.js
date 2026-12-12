@@ -29,7 +29,20 @@ let win, panel, ses;
 let primary = null, foreground = null;
 const slots = new Set();
 let lastRun = null;
-let currentJob = null;
+// Exports in progress, by the id of the page doing them.
+const jobs = new Map();
+// Pages taking part in the current run. Ads and trackers are not loaded in them.
+let runPageIds = new Set();
+let skipExtras = true;
+// Advertising, analytics and tracking hosts. Chapter pages work without them,
+// and they are often what keeps a page from finishing loading.
+const EXTRA_HOSTS = /(^|\.)(googletagmanager\.com|google-analytics\.com|analytics\.google\.com|doubleclick\.net|googlesyndication\.com|googleadservices\.com|adservice\.google\.com|adtrafficquality\.google|facebook\.net|hotjar\.com|clarity\.ms|scorecardresearch\.com|quantserve\.com|quantcount\.com|adnxs\.com|amazon-adsystem\.com|taboola\.com|outbrain\.com|criteo\.com|criteo\.net|pubmatic\.com|rubiconproject\.com|openx\.net|casalemedia\.com|33across\.com|sharethrough\.com|ezoic\.net|ezojs\.com|mediavine\.com|adsafeprotected\.com|moatads\.com|onesignal\.com|pushengage\.com|tiktok\.com|snapchat\.com|bat\.bing\.com|yandex\.ru|mc\.yandex\.com|cloudflareinsights\.com|plausible\.io|umami\.is|mixpanel\.com|segment\.io|segment\.com|amplitude\.com|newrelic\.com|nr-data\.net|popads\.net|propellerads\.com|adsterra\.com|exoclick\.com|juicyads\.com|a-ads\.com)$/i;
+function isExtra(details) {
+ if (!skipExtras || !runPageIds.has(details.webContentsId)) return false;
+ if (details.resourceType === 'media') return true;
+ if (details.resourceType === 'mainFrame') return false;
+ try {return EXTRA_HOSTS.test(new URL(details.url).hostname);} catch {return false;}
+}
 let settings = {};
 
 // ---- settings ---------------------------------------------------------------
@@ -121,7 +134,7 @@ function createSlot() {
  wc.on('page-title-updated', () => {if (slot === foreground) sendReader();});
  wc.on('did-start-navigation', (event, ...legacy) => {
   const details = event && typeof event.isMainFrame === 'boolean' ? event : {isMainFrame: legacy[2], isSameDocument: legacy[1]};
-  if (details.isMainFrame && !details.isSameDocument) failPending(wc.id, 'The chapter page navigated away.');
+  if (details.isMainFrame && !details.isSameDocument) failPending(wc.id, 'Stopped because a chapter page was navigated or reloaded.');
  });
  wc.on('render-process-gone', () => failPending(wc.id, 'The chapter page crashed.'));
  wc.on('destroyed', () => {failPending(wc.id, 'The chapter page was closed.'); slots.delete(slot);});
@@ -153,20 +166,28 @@ function sendReader() {
 }
 
 // Loads a page and waits until the app's code inside it is answering.
+// It does not wait for the whole page (ads, fonts, analytics) to finish: the
+// readiness checks decide when the chapter itself is complete.
 async function load(slot, url, options = {}) {
  slot.url = url;
- const hello = options.quiet ? null : new Promise(resolve => slot.helloWaiters.push(resolve));
- try {
-  await slot.wc.loadURL(url);
- } catch (error) {
+ slot.helloWaiters.splice(0);
+ const hello = new Promise(resolve => slot.helloWaiters.push(resolve));
+ const loading = slot.wc.loadURL(url).then(() => 'loaded', error => {
   if (error && error.code === 'ERR_ABORTED') throw Error('The page was interrupted while loading.');
   throw Error(`Could not load ${url} (${error && error.message || error}).`);
+ });
+ if (options.quiet) {
+  await loading;
+  return;
  }
- if (hello) {
-  const arrived = await Promise.race([hello, sleep(20000).then(() => null)]);
-  if (!arrived) {
-   throw Error('The chapter page did not load as expected. It may need a sign-in or a check from the site; finish it in the window, then start again.');
-  }
+ loading.catch(() => {});
+ const arrived = await Promise.race([hello, loading, sleep(30000).then(() => null)]);
+ if (arrived === 'loaded') {
+  // Loaded without the app's code answering yet: give it a moment.
+  if (await Promise.race([hello, sleep(5000).then(() => null)])) return;
+ }
+ if (!arrived || arrived === 'loaded') {
+  throw Error('The chapter page did not load as expected. It may need a sign-in or a check from the site; finish it in the window, then start again.');
  }
 }
 
@@ -216,13 +237,17 @@ ipcMain.on('reader-scripts', event => {
 ipcMain.on('app-version', event => {event.returnValue = app.getVersion();});
 ipcMain.on('reader-escape', event => {if (fromReader(event)) runner.stop();});
 ipcMain.on('reader-error', (event, text) => {if (fromReader(event)) console.error('Page script error:', text);});
+const jobFor = (event, message) => {
+ const job = jobs.get(event.sender.id);
+ return job && fromReader(event) && message && message.jobId === job.jobId ? job : null;
+};
 ipcMain.on('reader-heartbeat', (event, message) => {
- if (currentJob && fromReader(event) && event.sender === currentJob.wc && message.jobId === currentJob.jobId) currentJob.lastBeat = Date.now();
+ const job = jobFor(event, message);
+ if (job) job.lastBeat = Date.now();
 });
 ipcMain.on('reader-done', (event, message) => {
- if (currentJob && fromReader(event) && event.sender === currentJob.wc && message.jobId === currentJob.jobId) {
-  currentJob.resolveDone(message);
- }
+ const job = jobFor(event, message);
+ if (job) job.resolveDone(message);
 });
 
 // ---- saving the file --------------------------------------------------------
@@ -230,32 +255,37 @@ function safeName(name) {
  const cleaned = path.basename(String(name || 'chapter.epub')).replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').replace(/^\.+/, '_').slice(0, 180);
  return cleaned || 'chapter.epub';
 }
+// Names handed out but not yet on disk: two chapters can finish at once.
+const reservedPaths = new Set();
 function uniquePath(dir, name) {
  const ext = path.extname(name), base = name.slice(0, name.length - ext.length);
  let candidate = path.join(dir, name);
- for (let n = 1; fs.existsSync(candidate); n++) candidate = path.join(dir, `${base} (${n})${ext}`);
+ for (let n = 1; fs.existsSync(candidate) || reservedPaths.has(candidate); n++) candidate = path.join(dir, `${base} (${n})${ext}`);
  return candidate;
 }
 function watchDownloads() {
  ses.on('will-download', (_event, item, wc) => {
-  const job = currentJob;
+  const job = wc && jobs.get(wc.id);
   // Anything the user downloads from the site by hand keeps its normal prompt.
   if (!job || job.wc !== wc || job.downloadStarted || !/\.epub$/i.test(item.getFilename())) return;
   job.downloadStarted = true;
   fs.mkdirSync(settings.outDir, {recursive: true});
   const target = uniquePath(settings.outDir, safeName(item.getFilename()));
+  reservedPaths.add(target);
   item.setSavePath(target);
-  item.once('done', (_e, state) => job.resolveDownload({path: target, state}));
+  item.once('done', (_e, state) => {
+   reservedPaths.delete(target);
+   job.resolveDownload({path: target, state});
+  });
  });
 }
 
-async function exportChapter(slot, {chapter, webp, onJob}) {
+async function exportChapter(slot, {chapter, webp}) {
  const jobId = randomUUID();
- onJob(jobId);
  const job = {jobId, wc: slot.wc, lastBeat: Date.now(), downloadStarted: false};
  job.done = new Promise(resolve => {job.resolveDone = resolve;});
  job.download = new Promise(resolve => {job.resolveDownload = resolve;});
- currentJob = job;
+ jobs.set(slot.wc.id, job);
  let watchdog;
  const stalled = new Promise((_, reject) => {
   watchdog = setInterval(() => {
@@ -290,7 +320,7 @@ async function exportChapter(slot, {chapter, webp, onJob}) {
  } finally {
   clearInterval(watchdog);
   work.catch(() => {});
-  if (currentJob === job) currentJob = null;
+  if (jobs.get(job.wc.id) === job) jobs.delete(job.wc.id);
  }
 }
 
@@ -305,6 +335,7 @@ const runner = createRunner({
  load,
  rpc,
  exportChapter,
+ runSlots: list => {runPageIds = new Set(list.map(slot => slot.wc.id));},
  publish: run => {
   lastRun = run;
   if (panel && !panel.webContents.isDestroyed()) panel.webContents.send('app:run', run);
@@ -333,6 +364,7 @@ function selectionInput(m) {
  return {
   mode: String(m.mode || 'current-last'), first: number(m.first), last: number(m.last), count: number(m.count),
   list: typeof m.list === 'string' ? m.list : '', speed: String(m.speed || 'standard'),
+  parallel: m.parallel === undefined ? undefined : number(m.parallel),
   webp: m.webp === undefined ? true : m.webp === true,
   loadDelay: number(m.loadDelay), saveDelay: number(m.saveDelay)
  };
@@ -347,7 +379,10 @@ function registerPanelIpc() {
  ipcMain.handle('app:state', guard(() => ({
   run: lastRun, readerUrl: foreground ? foreground.wc.getURL() : '', outDir: settings.outDir, version: app.getVersion()
  })));
- ipcMain.handle('app:start', guard(m => runner.start(selectionInput(m || {}))));
+ ipcMain.handle('app:start', guard(m => {
+  skipExtras = !m || m.skipExtras !== false;
+  return runner.start(selectionInput(m || {}));
+ }));
  ipcMain.handle('app:stop', guard(id => runner.stop(typeof id === 'string' ? id : undefined)));
  ipcMain.handle('app:availability', guard(slug => availability(slug)));
  ipcMain.handle('app:choose-dir', guard(async () => {
@@ -398,6 +433,7 @@ async function createWindow() {
  watchDownloads();
  // Pages may not use the camera, microphone, location and the like.
  ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+ ses.webRequest.onBeforeRequest((details, callback) => callback({cancel: isExtra(details)}));
  win = new BaseWindow({width: 1400, height: 900, minWidth: 900, minHeight: 560, title: 'Dreamy Chapter Saver', backgroundColor: '#101a27', icon: path.join(__dirname, 'build', 'icon.png')});
  panel = new WebContentsView({webPreferences: {preload: path.join(__dirname, 'preload-panel.js'), contextIsolation: true, sandbox: true, nodeIntegration: false}});
  win.contentView.addChildView(panel);
@@ -437,10 +473,11 @@ function startTest() {
   if (config.ui) {
    await sleep(800);
    await shot('1-form');
-   await panel.webContents.executeJavaScript(`(()=>{const e=id=>document.getElementById(id);e('mode').value=${JSON.stringify(config.ui.mode)};e('mode').dispatchEvent(new Event('change'));e('first').value=${config.ui.first};e('last').value=${config.ui.last};e('speed').value=${JSON.stringify(config.ui.speed || 'standard')};e('start').click();})()`);
+   await panel.webContents.executeJavaScript(`(()=>{const e=id=>document.getElementById(id);e('mode').value=${JSON.stringify(config.ui.mode)};e('mode').dispatchEvent(new Event('change'));e('first').value=${config.ui.first};e('last').value=${config.ui.last};e('parallel').value=${JSON.stringify(String(config.ui.parallel || 4))};e('start').click();})()`);
    setTimeout(() => shot('2-running').catch(console.error), config.ui.shotAfterMs || 3500);
    return;
   }
+  skipExtras = config.start.skipExtras !== false;
   const result = await runner.start(selectionInput(config.start));
   if (config.stopWhenSaved) {
    const timer = setInterval(() => {

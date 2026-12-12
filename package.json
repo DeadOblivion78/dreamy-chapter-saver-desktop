@@ -1,14 +1,17 @@
 {
   "name": "dreamy-chapter-saver-desktop",
   "productName": "Dreamy Chapter Saver",
-  "version": "1.14.0",
+  "version": "2.0.0",
   "description": "Desktop app that saves Dreamy Translations chapters as EPUB files.",
   "main": "main.js",
   "license": "MIT",
   "private": true,
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder"
+    "test": "node test/all.js",
+    "dist": "electron-builder --publish never",
+    "dist:win": "electron-builder --win --publish never",
+    "dist:mac": "electron-builder --mac --publish never"
   },
   "devDependencies": {
     "electron": "^45.7.0",
@@ -17,9 +20,72 @@
   "build": {
     "appId": "local.dreamy.chapter-saver",
     "productName": "Dreamy Chapter Saver",
-    "files": ["main.js", "preload-*.js", "lib/**", "panel/**", "vendor/**", "build/**", "package.json"],
-    "win": {"target": "nsis"},
-    "mac": {"target": "dmg", "category": "public.app-category.books"},
-    "linux": {"target": "AppImage", "category": "Office"}
+    "artifactName": "Dreamy-Chapter-Saver-${version}-${os}-${arch}.${ext}",
+    "files": [
+      "main.js",
+      "preload-*.js",
+      "lib/**",
+      "panel/**",
+      "vendor/**",
+      "build/icon.png",
+      "package.json",
+      "NOTICE.txt"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "portable": {
+      "artifactName": "Dreamy-Chapter-Saver-${version}-win-portable.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.books",
+      "icon": "build/icon.png",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
+    },
+    "linux": {
+      "target": "AppImage",
+      "category": "Office"
+    }
   }
 }

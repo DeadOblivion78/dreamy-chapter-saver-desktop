@@ -1,39 +1,53 @@
 # Dreamy Chapter Saver — Desktop
 
-A standalone version of the Dreamy Chapter Saver extension (bundle 1.14.0). It is one window: a sidebar on the left, and the Dreamy Translations site on the right. You sign in once, open a chapter, choose what to save, and it writes one EPUB per chapter to a folder you pick. No Chrome, no extensions, no downloads prompt.
+A standalone version of the Dreamy Chapter Saver extension (bundle 1.14.0) for Windows and Mac. It is one window: a sidebar on the left, and the Dreamy Translations site on the right. You sign in once, open a chapter, choose what to save, and it writes one EPUB per chapter to a folder you pick. No Chrome, no extensions, no downloads prompt.
 
 The export code is the same code as your extension: the readiness checks (text, every image decoded, content unchanged for 700 ms, a second check just before capture), Save as eBook's extraction and EPUB builder, and the WebP conversion. Only the parts that depended on Chrome were replaced.
 
-## Run it
+## Install
+
+Download the latest build from the repository's **Releases** page (or the **Actions** tab, newest "Build installers" run).
+
+- **Windows**: `Dreamy-Chapter-Saver-<version>-win-x64.exe` is the installer. The `win-portable.exe` runs without installing. Windows SmartScreen may warn because the app is not signed by a publisher: click **More info**, then **Run anyway**.
+- **Mac**: open the `.dmg` that matches your Mac (`arm64` for Apple silicon M1–M4, `x64` for Intel) and drag the app to Applications. The app is not notarized by Apple, so the first time, right-click it and choose **Open**, then **Open** again. If macOS says the app is damaged, run `xattr -cr "/Applications/Dreamy Chapter Saver.app"` in Terminal once.
+
+## Run from source
 
 You need Node.js 20 or newer.
 
     npm install
     npm start
 
-To make an installer for your system (not tested here):
+To build installers yourself: `npm run dist:win` on Windows, `npm run dist:mac` on a Mac. Pushing to `main` builds both on GitHub; pushing a tag such as `v2.0.1` also publishes them as a release.
 
-    npm run dist
-
-On Linux, if Electron stops with a sandbox error, run `npx electron . --no-sandbox` or enable unprivileged user namespaces.
+On Linux, if Electron stops with a sandbox error, run `npx electron . --no-sandbox`.
 
 ## Use it
 
 1. The site opens in the right-hand pane. Sign in the way you normally do. The session is kept between runs.
 2. Open a numbered chapter, such as `/novel/<story>/chapter/1`.
-3. In the sidebar choose the chapters (same five options as the extension), the speed, and whether to convert images to WebP.
+3. In the sidebar choose the chapters (same five options as the extension), how many chapters to work on at once, and whether to convert images to WebP.
 4. Click **Start saving**. Files go to the folder shown under **Save EPUB files to**. Click **Change…** to pick another one. The default is `Downloads/Dreamy Chapters`.
 5. **Stop saving** or **Esc** stops the run. Navigating the page by hand during a run also stops it.
 
 If a file name already exists, the new one gets ` (1)`, ` (2)` and so on, as Chrome does.
 
-## Speeds
+## Speed
 
-- **Standard**: one page, one chapter at a time.
-- **Fast**: loads the next chapter in a hidden page while the current one is exported.
-- **Turbo**: up to two chapters ahead. In "Current chapter + last" a chapter is only followed once its own text is ready and it is not the last one.
+Version 2.0 works on several chapters at the same time. Each one gets its own hidden page that loads it, waits for the text and images, and builds and writes its EPUB, independently of the others.
 
-Exports are always one at a time and in order. The site may record a visit to a chapter that was loaded ahead, even if you stop early.
+- **Chapters at once**: 1 to 8, default 4. More is faster until your connection or the site becomes the limit; each page uses roughly 150–300 MB of memory.
+- **Skip ads and trackers while saving** (on by default): advertising, analytics and video requests are not loaded in the pages used for saving. Ordinary browsing is unaffected.
+- A chapter no longer waits for the whole page (ads, analytics) to finish loading. The readiness checks decide when the chapter itself is complete.
+- Results appear in the sidebar in chapter order, whatever order they finish in.
+
+Against the local mock site used by the tests (slow ad script, 0.6 s page, 0.4 s images), 8 chapters took 35 s in 1.14 Standard, 23 s in 1.14 Turbo, and 6.4 s in 2.0 with 4 at once. 24 chapters with 8 at once took 13 s. Real times depend on the site and your connection.
+
+What stays the same: every chapter still gets the full readiness check (text, every image decoded, content unchanged for 700 ms, a second check just before capture). In **Current chapter + last**, a chapter is only exported once every chapter before it is known to be available, so the run still ends at a locked or missing chapter or at "No next chapter", as before. The site may record visits to chapters that were loaded ahead, even if you stop early.
+
+## Tests
+
+`npm test` (under `xvfb-run` on Linux) runs the app against a local mock of the site: ranges, custom lists, "current + last" ending at the last or a locked chapter, stop, Escape and manual navigation.
 
 ## What changed from the extension
 
@@ -42,7 +56,7 @@ Exports are always one at a time and in order. The site may record a visit to a 
 | Two extensions joined by a bridge | One app, plain function calls |
 | Chrome side panel | Sidebar in the app window |
 | Chrome downloads | Files written straight to your folder; each file's size is checked against what was built |
-| Chrome tabs and background tabs | Hidden pages inside the app (Fast and Turbo) |
+| Chrome tabs and background tabs, one export at a time | Up to 8 hidden pages, exporting in parallel |
 | Service worker polling every 150–500 ms | Run state lives in the app; only the active page is polled |
 | Per-page content script ticking every 500 ms | Nothing runs on the page except while exporting |
 

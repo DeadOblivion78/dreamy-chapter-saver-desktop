@@ -154,9 +154,21 @@ function renderStyles(state) {
  el('styles-count').textContent=`· ${on} of ${state.styles.length} on`;
  el('include-style').checked=!!state.includeStyle;
  el('reader-mode').checked=!!state.readerMode;
- el('short-titles').checked=state.shortTitles!==false;
+ if(state.titles) {
+  for(const place of titlePlaces) el('title-'+place).checked=state.titles[place]!==false;
+  const on=titlePlaces.filter(place=>state.titles[place]!==false).length;
+  el('titles-count').textContent=`· ${on} of ${titlePlaces.length} on`;
+ }
 }
-for(const [id,key] of [['include-style','includeStyle'],['reader-mode','readerMode'],['short-titles','shortTitles']]) {
+const titlePlaces=['fileName','heading','toc','bookTitle'];
+for(const place of titlePlaces) {
+ el('title-'+place).addEventListener('change',async()=>{
+  const result=await dreamyApp.styleOptions({titles:{[place]:el('title-'+place).checked}});
+  if(result?.error) {el('error').textContent=result.error;el('title-'+place).checked=!el('title-'+place).checked;}
+  else renderStyles(result);
+ });
+}
+for(const [id,key] of [['include-style','includeStyle'],['reader-mode','readerMode']]) {
  el(id).addEventListener('change',async()=>{
   const result=await dreamyApp.styleOptions({[key]:el(id).checked});
   if(result?.error) el('styles-note').textContent=result.error; else renderStyles(result);

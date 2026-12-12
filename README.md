@@ -43,7 +43,12 @@ Chapters are styled the way Save as eBook — Dreamy Personal styles them. The a
 
 ## Chapter titles
 
-With **Shorten titles to "Chapter …"** on (the default), the series name and " - Dreamy Translations" are dropped from each chapter's title. "Climbing the Tower with 13 Mythic Traits - Chapter 1: Too Many Mythic-Rank Traits (1) - Dreamy Translations" becomes "Chapter 1: Too Many Mythic-Rank Traits (1)" in the chapter heading, the table of contents, the book title and the file name (`Chapter 1_ Too Many Mythic-Rank Traits (1).epub`). Turn it off for the full page title.
+**Shorten titles to "Chapter …"** drops the series name and " - Dreamy Translations": "Climbing the Tower with 13 Mythic Traits - Chapter 1: Too Many Mythic-Rank Traits (1) - Dreamy Translations" becomes "Chapter 1: Too Many Mythic-Rank Traits (1)". Each place has its own switch (all on by default); a place that is off keeps the full page title:
+
+- **File name** (`Chapter 1_ Too Many Mythic-Rank Traits (1).epub`; a colon cannot be in a file name)
+- **Chapter heading inside the book** (also the page title readers show)
+- **Table of contents**
+- **Book title shown in your library** (the EPUB's title metadata)
 
 ## Speed
 

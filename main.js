@@ -47,6 +47,7 @@ function isExtra(details) {
 let settings = {};
 
 // ---- settings ---------------------------------------------------------------
+const TITLE_PLACES = ['fileName', 'heading', 'toc', 'bookTitle'];
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 function loadSettings() {
  try {settings = JSON.parse(fs.readFileSync(settingsFile(), 'utf8'));} catch {settings = {};}
@@ -58,7 +59,11 @@ function loadSettings() {
  }
  settings.includeStyle = settings.includeStyle === true;
  settings.readerMode = settings.readerMode === true;
- settings.shortTitles = settings.shortTitles !== false;
+ // Where the short "Chapter N: ..." title is used. 2.2.0 had one switch.
+ const allShort = settings.shortTitles !== false;
+ const titles = settings.titles && typeof settings.titles === 'object' ? settings.titles : {};
+ settings.titles = Object.fromEntries(TITLE_PLACES.map(place => [place, typeof titles[place] === 'boolean' ? titles[place] : allShort]));
+ delete settings.shortTitles;
  if (typeof settings.outDir !== 'string' || !settings.outDir) {
   settings.outDir = path.join(app.getPath('downloads'), 'Dreamy Chapters');
  }
@@ -342,13 +347,13 @@ async function exportChapter(slot, {chapter, webp}) {
    if (kept.length) applied.push({css: kept.join('\n')});
   }
   job.skippedStyles = skippedStyles;
-  const capture = await rpc(slot, 'extract', [{jobId, webp, includeStyle: settings.includeStyle, readerMode: settings.readerMode, shortTitles: settings.shortTitles, appliedStyles: applied}], 0);
+  const capture = await rpc(slot, 'extract', [{jobId, webp, includeStyle: settings.includeStyle, readerMode: settings.readerMode, appliedStyles: applied}], 0);
   job.lastBeat = Date.now();
   if (!capture || capture.dreamyLocalCapture !== true) throw Error('This page could not be read for exporting.');
   if (!capture.hasContent) throw Error(`Chapter ${chapter} had no readable content. Nothing was saved.`);
   const dropped = describeDroppedImages(capture.droppedImages);
   if (dropped) throw Error(`${dropped} The run stopped without exporting or advancing. Check the images and try again.`);
-  const built = await rpc(slot, 'build', [{jobId}], 30000);
+  const built = await rpc(slot, 'build', [{jobId, titles: settings.titles}], 30000);
   if (!built || built.ok !== true) throw Error('The captured chapter could not be passed to the EPUB builder. Refresh the chapter and try again.');
   const done = await job.done;
   if (done.error) throw Error(done.error);
@@ -420,7 +425,7 @@ function selectionInput(m) {
 }
 
 function styleState() {
- return {styles: Styles.summary(settings.styleLibrary), includeStyle: settings.includeStyle, readerMode: settings.readerMode, shortTitles: settings.shortTitles};
+ return {styles: Styles.summary(settings.styleLibrary), includeStyle: settings.includeStyle, readerMode: settings.readerMode, titles: settings.titles};
 }
 
 function registerPanelIpc() {
@@ -443,7 +448,9 @@ function registerPanelIpc() {
   if (runner.current()?.status === 'running') throw Error('Change styles after the run.');
   if (options && typeof options.includeStyle === 'boolean') settings.includeStyle = options.includeStyle;
   if (options && typeof options.readerMode === 'boolean') settings.readerMode = options.readerMode;
-  if (options && typeof options.shortTitles === 'boolean') settings.shortTitles = options.shortTitles;
+  if (options && options.titles && typeof options.titles === 'object') {
+   for (const place of TITLE_PLACES) if (typeof options.titles[place] === 'boolean') settings.titles[place] = options.titles[place];
+  }
   saveSettings();
   return styleState();
  }));
@@ -557,7 +564,7 @@ function startTest() {
   await sleep(config.settleMs ?? 500);
   if (config.ui) {
    await sleep(800);
-   if (config.ui.openStyles) await panel.webContents.executeJavaScript(`document.getElementById('styles-section').open=true;document.getElementById('styles-section').scrollIntoView()`);
+   if (config.ui.openStyles) await panel.webContents.executeJavaScript(`document.getElementById('titles-section').open=true;document.getElementById('titles-section').scrollIntoView()`);
    await sleep(200);
    await shot('1-form');
    await panel.webContents.executeJavaScript(`(()=>{const e=id=>document.getElementById(id);e('mode').value=${JSON.stringify(config.ui.mode)};e('mode').dispatchEvent(new Event('change'));e('first').value=${config.ui.first};e('last').value=${config.ui.last};e('parallel').value=${JSON.stringify(String(config.ui.parallel || 4))};e('start').click();})()`);
@@ -565,6 +572,7 @@ function startTest() {
    return;
   }
   skipExtras = config.start.skipExtras !== false;
+  if (config.titles) Object.assign(settings.titles, config.titles);
   const result = await runner.start(selectionInput(config.start));
   if (config.stopWhenSaved) {
    const timer = setInterval(() => {

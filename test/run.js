@@ -40,7 +40,7 @@ const mock = require('./mock-site.js');
    wall: (Date.now() - began) / 1000, slotsLeft: report.slots,
    chapterVisits: site.visits.filter(v => /chapter/.test(v)).length, trackerHits: site.visits.filter(v => v === '/tracker.js').length,
    clutter: ['SITE-NAV-TEXT', 'COMMENTS-TEXT', 'FOOTER-TEXT'].filter(text => pageText.includes(text)).length,
-   hasText: pageText.includes('paragraph 1.'), bookTitle: (() => {try {return execFileSync('unzip', ['-p', path.join(out, files[0]), 'OEBPS/content.opf'], {encoding: 'utf8'}).match(/<dc:title[^>]*>([^<]*)/)[1];} catch {return null;}})(), styleSheet: pageText.includes('#onetrust-banner-sdk')
+   hasText: pageText.includes('paragraph 1.'), heading: (pageText.match(/<h1>([^<]*)/) || [])[1] || null, toc: (() => {try {return execFileSync('unzip', ['-p', path.join(out, files[0]), 'OEBPS/toc.xhtml'], {encoding: 'utf8'}).match(/<a [^>]*>([^<]*)/)[1];} catch {return null;}})(), bookTitle: (() => {try {return execFileSync('unzip', ['-p', path.join(out, files[0]), 'OEBPS/content.opf'], {encoding: 'utf8'}).match(/<dc:title[^>]*>([^<]*)/)[1];} catch {return null;}})(), styleSheet: pageText.includes('#onetrust-banner-sdk')
   }, null, 1));
   if (options.keep) console.log('output in', out);
  });

@@ -270,7 +270,14 @@ chrome.runtime.onMessage.addListener((obj, sender, sendResponse) => {
             return false;
         }
         try {
-            buildEbook([chapter], null, obj.jobId);
+            // Dreamy desktop: each place the title appears can use the short
+            // "Chapter N: ..." form or the page's full title - see lib/title.js
+            const full = chapter.title;
+            const short = typeof DreamyTitle === 'object' ? DreamyTitle.shorten(full) : full;
+            const titles = obj.titles || {};
+            const pick = (on) => on ? short : full;
+            const page = Object.assign({}, chapter, {title: pick(titles.heading), dreamyTocTitle: pick(titles.toc)});
+            buildEbook([page], {title: pick(titles.bookTitle), dreamyFileName: pick(titles.fileName)}, obj.jobId);
             sendResponse({ok:true});
         } catch (error) {
             finishJob('Could not build the captured chapter: ' + error.message, obj.jobId);
@@ -1056,7 +1063,7 @@ function buildNavTree(allPages, outlines) {
     return allPages.map(function(page, index) {
         var href = 'pages/' + page.url;
         return {
-            label: escapeXMLChars(page.title),
+            label: escapeXMLChars(page.dreamyTocTitle || page.title),
             href: href,
             children: headingsToNavNodes(outlines[index].headings, href)
         };
@@ -1155,6 +1162,9 @@ function buildEbook(allPages, bookMeta, jobId) {
     } else {
         ebookName = escapeXMLChars(allPages[0].title);
         ebookFileName = getEbookFileName(removeSpecialChars(allPages[0].title)) + '.epub';
+    }
+    if (typeof bookMeta.dreamyFileName === 'string' && bookMeta.dreamyFileName.trim().length > 0) {
+        ebookFileName = getEbookFileName(removeSpecialChars(bookMeta.dreamyFileName)) + '.epub';
     }
 
     // One instant for the whole package: dc:date (when this file was made) and

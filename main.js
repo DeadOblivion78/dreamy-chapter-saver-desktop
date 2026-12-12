@@ -546,9 +546,12 @@ async function epubScan() {
  const seen = new Set();
  const files = [];
  const dest = epubFolder();
+ epubProgress('scan', {phase: 'start', found: 0, sources: epubSources.length});
  for (let index = 0; index < epubSources.length; index++) {
   const source = epubSources[index];
-  const found = await EpubTitles.collect([source.path], {skip: ['Shortened titles'], skipPaths: [dest]});
+  if (TEST && process.env.DREAMY_TEST_EPUB) await sleep(JSON.parse(process.env.DREAMY_TEST_EPUB).slowMs || 0);
+  const found = await EpubTitles.collect([source.path], {skip: ['Shortened titles'], skipPaths: [dest],
+   onProgress: (count, dir) => epubProgress('scan', {phase: 'tick', found: files.length + count, current: dir, source: index + 1, sources: epubSources.length})});
   for (const file of found) {
    if (seen.has(file)) continue;
    seen.add(file);
@@ -557,7 +560,9 @@ async function epubScan() {
    files.push({file, source: index, top: topFor(root), rel});
   }
  }
+
  epubFiles = files;
+ epubProgress('scan', {phase: 'end', found: files.length});
 }
 function epubState() {
  return {
@@ -592,23 +597,38 @@ async function inPool(items, size, worker) {
   }
  }));
 }
+let epubPreviewId = 0;
 async function epubPreview() {
+ const id = ++epubPreviewId;
  const plans = [];
  const failed = [];
+ const total = epubFiles.length;
+ let done = 0;
+ epubProgress('check', {phase: 'start', done: 0, total});
  await inPool(epubFiles, 4, async item => {
+  if (id !== epubPreviewId) return;   // a newer check has started
   const file = item.file;
   try {plans.push(await EpubTitles.plan(file, settings.titles));} catch (error) {failed.push({name: path.basename(file), error: error.message});}
+  epubProgress('check', {phase: 'tick', done: ++done, total, current: path.basename(file)});
  });
+ if (id !== epubPreviewId) return {stale: true};
+ epubProgress('check', {phase: 'end', done: total, total});
  const changed = plans.filter(plan => plan.changed);
  changed.sort((a, b) => a.file.localeCompare(b.file));
  return {
-  total: epubFiles.length, willChange: changed.length, unchanged: plans.length - changed.length, failed: failed.slice(0, 20), failedCount: failed.length,
+  total, willChange: changed.length, unchanged: plans.length - changed.length, failed: failed.slice(0, 20), failedCount: failed.length,
   examples: changed.slice(0, 4).map(plan => ({before: plan.bookBefore, after: plan.bookAfter, fileBefore: plan.name, fileAfter: plan.fileName, places: plan.places}))
  };
 }
-function sendEpubProgress(done, total) {
- if (panel && !panel.webContents.isDestroyed()) panel.webContents.send('app:epub-progress', {done, total});
+const epubSentAt = {};
+// Progress goes to the panel at most every 60 ms (start and end always), so a big batch never floods it.
+function epubProgress(stage, data) {
+ const now = Date.now();
+ if (data.phase === 'tick' && !(data.total !== undefined && data.done === data.total) && now - (epubSentAt[stage] || 0) < 60) return;
+ epubSentAt[stage] = now;
+ if (panel && !panel.webContents.isDestroyed()) panel.webContents.send('app:epub-progress', {stage, ...data});
 }
+const yieldToUi = () => new Promise(resolve => setImmediate(resolve));
 async function epubApply(mode) {
  if (!epubFiles.length) throw Error('Add some EPUBs first.');
  if (mode !== 'copy' && mode !== 'replace') throw Error('Choose whether to save copies or replace the originals.');
@@ -632,6 +652,7 @@ async function epubApply(mode) {
   taken.add(candidate);
   return candidate;
  };
+ epubProgress('apply', {phase: 'start', done: 0, total: files.length});
  for (const item of files) {
   const file = item.file;
   try {
@@ -660,8 +681,11 @@ async function epubApply(mode) {
   } catch (error) {
    results.failed.push({name: path.basename(file), error: String(error && error.message || error).slice(0, 200)});
   }
-  sendEpubProgress(++done, files.length);
+  epubProgress('apply', {phase: 'tick', done: ++done, total: files.length, current: path.basename(file)});
+  await yieldToUi();
+  if (TEST && process.env.DREAMY_TEST_EPUB) await sleep(JSON.parse(process.env.DREAMY_TEST_EPUB).slowMs || 0);
  }
+ epubProgress('apply', {phase: 'end', done, total: files.length, failed: results.failed.length});
  results.failedCount = results.failed.length;
  results.failed = results.failed.slice(0, 20);
  results.files = results.files.slice(0, 5);
@@ -889,15 +913,19 @@ function startEpubTest() {
   dialog.showOpenDialog = async () => ({canceled: false, filePaths: config.paths});
   const click = id => panel.webContents.executeJavaScript(`document.getElementById(${JSON.stringify(id)}).click()`);
   await panel.webContents.executeJavaScript(`document.querySelector('[data-tab="epubs"]').click()`);
+  await panel.webContents.executeJavaScript(`window.__prog=[];dreamyApp.onEpubProgress(m=>window.__prog.push(m));0`);
   await click('epub-scan');
+  if (config.slowMs) {await sleep(config.slowMs * 1.5); await shot('epub-scanning'); await sleep(config.slowMs * 3);}
   await sleep(2000);
   await shot('epub-1');
   out.collected = {count: epubFiles.length, sources: epubState().sources};
-  out.preview = await epubPreview();
   out.panelSummary = await panel.webContents.executeJavaScript(`document.getElementById('epub-summary').textContent`);
   if (config.mode === 'replace') await panel.webContents.executeJavaScript(`document.querySelector('input[name="epub-mode"][value="replace"]').click()`);
   await click('epub-apply');
-  await sleep(2500);
+  await sleep(config.slowMs ? config.slowMs * 2 : 0);
+  if (config.slowMs) {await panel.webContents.executeJavaScript(`document.getElementById('bar-apply').scrollIntoView({block:'center'})`); await sleep(150); await shot('epub-mid');}
+  await sleep(2500 + (config.slowMs || 0) * 4);
+  out.progress = await panel.webContents.executeJavaScript(`window.__prog`);
   out.panelResult = await panel.webContents.executeJavaScript(`document.getElementById('epub-result').textContent`);
   await panel.webContents.executeJavaScript(`document.querySelector('#epub-apply').scrollIntoView()`);
   await sleep(200);

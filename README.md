@@ -68,6 +68,7 @@ On **Existing EPUBs**, drop folders or EPUB files on the box, or use **Add folde
 
 - **Save copies** (default): the originals stay as they are. Pick any destination with **Change destination…** (default: `Shortened titles` inside your save folder). Every folder you added gets a same-named folder in the destination, subfolders included, with its shortened EPUBs inside. Two added folders with the same name become `Name` and `Name (2)`. Single files go into a folder named after the folder they came from.
 - **Replace the originals**: rewrites each changed EPUB in place (and renames it if "File name" is on). The app asks you to confirm first, and this cannot be undone.
+- Progress bars show the scan (folders searched, EPUBs found so far), the title check, and the saving or replacing (done of total, with the file being worked on). Updates are throttled, so batches of hundreds stay smooth.
 - Books that are already short are left alone, so it is safe to run twice. A book that cannot be read is reported and skipped.
 
 ## Tests

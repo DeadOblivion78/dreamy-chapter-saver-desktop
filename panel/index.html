@@ -28,12 +28,14 @@
 <div class="card"><h2>1 · Add EPUBs</h2>
 <div id="epub-drop" class="dropzone" tabindex="0">Drop folders or EPUB files here</div>
 <div class="folder-buttons"><button id="epub-scan" type="button">Add folders…</button><button id="epub-pick" type="button">Add EPUBs…</button></div>
+<div id="bar-scan" class="pbar" hidden></div>
 <ul id="epub-sources" class="sources" hidden></ul>
 <div id="epub-total-row" class="row-between" hidden><span id="epub-total" class="muted"></span><button id="epub-clear" type="button" class="link">Clear all</button></div>
 </div>
 <div class="card"><h2>2 · Titles to shorten</h2>
 <p id="epub-places" class="hint"></p>
 <button id="epub-change-titles" type="button" class="link">Change in Settings</button>
+<div id="bar-check" class="pbar" hidden></div>
 <p id="epub-summary" class="hint"></p>
 <ul id="epub-examples" class="epub-examples"></ul>
 </div>
@@ -42,6 +44,7 @@
 <div id="epub-dest-box"><p id="epub-folder" class="path"></p><div class="folder-buttons"><button id="epub-dest" type="button">Change destination…</button><button id="epub-open" type="button">Open folder</button></div></div>
 <label class="choice"><input type="radio" name="epub-mode" value="replace"><span><b>Replace the originals</b><small>Rewrites each changed file where it is. You are asked to confirm; this cannot be undone.</small></span></label>
 </div>
+<div id="bar-apply" class="pbar big" hidden></div>
 <button id="epub-apply" type="button" class="primary" disabled>Shorten titles</button>
 <p id="epub-result" class="hint" role="status"></p>
 </section>

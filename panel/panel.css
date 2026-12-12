@@ -83,3 +83,28 @@ body.dreamy-panel {
 .dreamy-panel #epub-dest-box {display:grid;gap:8px;padding-left:4px}
 .dreamy-panel .body, .dreamy-panel section[data-pane], .dreamy-panel .card {align-content:start}
 .dreamy-panel .two {align-items:end}
+
+/* progress bars */
+.dreamy-panel .pbar {display:grid;gap:5px;opacity:0;transform:translateY(-3px);transition:opacity .25s ease,transform .25s ease}
+.dreamy-panel .pbar.shown {opacity:1;transform:none}
+.dreamy-panel .pbar-head {display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:12px}
+.dreamy-panel .pbar-label {color:var(--text);font-weight:600}
+.dreamy-panel .pbar-count {color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.dreamy-panel .pbar-track {position:relative;height:8px;border-radius:99px;background:#0b1420;box-shadow:inset 0 0 0 1px var(--edge);overflow:hidden}
+.dreamy-panel .pbar.big .pbar-track {height:12px}
+.dreamy-panel .pbar-fill {position:absolute;inset:0;border-radius:99px;transform-origin:left center;transform:scaleX(0);
+ background:linear-gradient(90deg,#5aa8f0,var(--blue) 55%,var(--saved));transition:transform .35s cubic-bezier(.22,.7,.3,1),background-color .3s}
+.dreamy-panel .pbar-fill::after {content:"";position:absolute;inset:0;border-radius:inherit;
+ background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.38) 50%,transparent 70%);background-size:220% 100%;animation:pbar-shine 1.5s linear infinite}
+.dreamy-panel .pbar[data-mode="wait"] .pbar-fill {width:38%;transform:none;transition:none;animation:pbar-slide 1.25s cubic-bezier(.45,0,.55,1) infinite}
+.dreamy-panel .pbar[data-state="done"] .pbar-fill {background:var(--saved)}
+.dreamy-panel .pbar[data-state="done"] .pbar-fill::after {animation:none;opacity:0}
+.dreamy-panel .pbar[data-state="done"] .pbar-label::before {content:"✓ ";color:var(--saved)}
+.dreamy-panel .pbar[data-state="error"] .pbar-fill {background:var(--danger)}
+.dreamy-panel .pbar-file {min-height:15px;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@keyframes pbar-shine {from {background-position:120% 0} to {background-position:-120% 0}}
+@keyframes pbar-slide {from {transform:translateX(-100%)} to {transform:translateX(265%)}}
+@media (prefers-reduced-motion:reduce) {
+ .dreamy-panel .pbar, .dreamy-panel .pbar-fill {transition:none}
+ .dreamy-panel .pbar-fill::after, .dreamy-panel .pbar[data-mode="wait"] .pbar-fill {animation:none}
+}

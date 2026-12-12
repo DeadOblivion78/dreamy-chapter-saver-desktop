@@ -197,6 +197,64 @@ function showTab(name) {
 for(const button of document.querySelectorAll('#tabs button')) button.addEventListener('click',()=>showTab(button.dataset.tab));
 showTab((()=>{try {return localStorage.getItem('dreamy-tab');} catch {return 'save';}})());
 
+// ---- progress bars ----
+function makeBar(host) {
+ host.innerHTML='<div class="pbar-head"><span class="pbar-label"></span><span class="pbar-count"></span></div><div class="pbar-track" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div class="pbar-fill"></div></div><div class="pbar-file"></div>';
+ const label=host.querySelector('.pbar-label'),count=host.querySelector('.pbar-count'),track=host.querySelector('.pbar-track'),fill=host.querySelector('.pbar-fill'),file=host.querySelector('.pbar-file');
+ let hideTimer=0,raf=0,pending=null;
+ const paint=()=>{
+  raf=0;const p=pending;if(!p) return;pending=null;
+  if(p.label!==undefined) label.textContent=p.label;
+  if(p.count!==undefined) count.textContent=p.count;
+  if(p.file!==undefined) {file.textContent=p.file;file.title=p.file;}
+  if(p.fraction!==undefined) {fill.style.transform=`scaleX(${p.fraction})`;track.setAttribute('aria-valuenow',String(Math.round(p.fraction*100)));}
+ };
+ const set=part=>{pending={...pending,...part};if(!raf) raf=requestAnimationFrame(paint);};
+ return {
+  // total unknown: a sliding bar (mode 'wait'); known: fills smoothly
+  start(text,{wait=false,total}={}) {
+   clearTimeout(hideTimer);
+   host.dataset.state='active';host.dataset.mode=wait?'wait':'fill';
+   fill.style.transform='scaleX(0)';
+   host.hidden=false;void host.offsetWidth;host.classList.add('shown');
+   set({label:text,count:wait?'':`0 of ${total??0}`,file:'',fraction:0});
+  },
+  tick({done,total,found,current,text}) {
+   if(host.hidden) this.start(text||'Working…',{wait:total===undefined,total});
+   const part={file:current||''};
+   if(total!==undefined && total>0) {part.fraction=Math.min(1,done/total);part.count=`${done} of ${total}`;}
+   else if(found!==undefined) part.count=`${found} found`;
+   if(text) part.label=text;
+   set(part);
+  },
+  finish(text,{keep=0,state='done'}={}) {
+   host.dataset.state=state;host.dataset.mode='fill';
+   set({label:text,fraction:1,file:''});
+   clearTimeout(hideTimer);
+   hideTimer=setTimeout(()=>this.hide(),keep);
+  },
+  hide() {host.classList.remove('shown');clearTimeout(hideTimer);hideTimer=setTimeout(()=>{if(!host.classList.contains('shown')) host.hidden=true;},260);},
+  stay() {clearTimeout(hideTimer);}
+ };
+}
+const bars={scan:makeBar(el('bar-scan')),check:makeBar(el('bar-check')),apply:makeBar(el('bar-apply'))};
+dreamyApp.onEpubProgress(msg=>{
+ const bar=bars[msg.stage];if(!bar) return;
+ if(msg.stage==='scan') {
+  if(msg.phase==='start') bar.start(msg.sources>1?`Looking for EPUBs in ${msg.sources} folders…`:'Looking for EPUBs…',{wait:true});
+  else if(msg.phase==='tick') bar.tick({found:msg.found,current:msg.current,text:undefined});
+  else bar.finish(msg.found?`Found ${plural(msg.found,'EPUB')}`:'No EPUBs found',{keep:1400});
+ } else if(msg.stage==='check') {
+  if(msg.phase==='start') {if(msg.total) bar.start('Checking titles…',{total:msg.total});}
+  else if(msg.phase==='tick') bar.tick(msg);
+  else bar.finish('Checked all titles',{keep:700});
+ } else if(msg.stage==='apply') {
+  if(msg.phase==='start') bar.start(document.querySelector('input[name="epub-mode"]:checked').value==='copy'?'Saving shortened copies…':'Replacing originals…',{total:msg.total});
+  else if(msg.phase==='tick') bar.tick(msg);
+  else bar.finish(msg.failed?`Done, ${plural(msg.failed,'book')} failed`:'All done',{keep:6000,state:msg.failed?'error':'done'});
+ }
+});
+
 // ---- shorten titles in existing EPUBs ----
 let epubBusy=false;
 let epubTotal=0;
@@ -238,9 +296,10 @@ function renderEpubState(state) {
 async function epubPreviewNow() {
  el('epub-result').textContent='';
  if(epubTotal===0) {el('epub-summary').textContent='';el('epub-examples').replaceChildren();el('epub-apply').disabled=true;return;}
- el('epub-summary').textContent='Checking…';
+ el('epub-summary').textContent='';
  el('epub-examples').replaceChildren();
  const preview=await dreamyApp.epubPreview();
+ if(preview?.stale) return;
  if(preview?.error) {el('epub-summary').textContent=preview.error;return;}
  const bits=[`${preview.willChange} of ${plural(preview.total,'EPUB')} would change`];
  if(preview.unchanged) bits.push(`${preview.unchanged} already fine`);
@@ -291,11 +350,10 @@ document.addEventListener('drop',async event=>{
  if(!paths.length) {el('epub-result').textContent='Could not read the dropped items. Use Add folders… instead.';return;}
  await epubAdded(await dreamyApp.epubAdd(paths));
 });
-dreamyApp.onEpubProgress(({done,total})=>{if(epubBusy) el('epub-result').textContent=`Working… ${done} of ${total}`;});
 el('epub-apply').addEventListener('click',async()=>{
  if(epubBusy) return;
  const mode=document.querySelector('input[name="epub-mode"]:checked').value;
- epubBusy=true;el('epub-apply').disabled=true;el('epub-result').textContent='Working…';
+ epubBusy=true;el('epub-apply').disabled=true;el('epub-result').textContent='';
  try {
   const result=await dreamyApp.epubApply(mode);
   if(result?.cancelled) {el('epub-result').textContent='Cancelled. Nothing was changed.';}

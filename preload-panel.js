@@ -33,6 +33,11 @@ contextBridge.exposeInMainWorld('dreamyApp', {
  styleOptions: options => call('app:style-options', options),
  importStyles: () => call('app:style-import'),
  resetStyles: () => call('app:style-reset'),
+ updateCheck: () => call('app:update-check'),
+ updateInstall: () => call('app:update-install'),
+ updateDownload: () => call('app:update-download'),
+ updateAuto: on => call('app:update-auto', on),
+ onUpdate: callback => subscribe('app:update', callback),
  onRun: callback => subscribe('app:run', callback),
  onReader: callback => subscribe('app:reader', callback)
 });

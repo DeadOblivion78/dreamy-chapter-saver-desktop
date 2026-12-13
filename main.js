@@ -25,6 +25,7 @@ const DreamyAvailability = require('./lib/availability.js');
 const {createRunner, describeDroppedImages} = require('./lib/runner.js');
 const Styles = require('./lib/styles.js');
 const EpubTitles = require('./lib/epub-titles.js');
+const {createUpdateManager} = require('./lib/updater.js');
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 let win, panel, ses;
@@ -68,6 +69,7 @@ function loadSettings() {
  }
  settings.readerMode = settings.readerMode === true;
  settings.stopOnEmpty = settings.stopOnEmpty !== false;
+ settings.autoUpdate = settings.autoUpdate !== false;
  // Where the short "Chapter N: ..." title is used. 2.2.0 had one switch.
  const allShort = settings.shortTitles !== false;
  const titles = settings.titles && typeof settings.titles === 'object' ? settings.titles : {};
@@ -495,7 +497,10 @@ const runner = createRunner({
   const active = !!run && run.status === 'running';
   for (const slot of slots) if (!slot.wc.isDestroyed()) slot.wc.send('run-active', active);
  },
- ended: run => {if (process.env.DREAMY_TEST_RUN) testFinished(run);}
+ ended: run => {
+  if (updates) updates.idle();
+  if (process.env.DREAMY_TEST_RUN) testFinished(run);
+ }
 });
 
 async function availability(slug) {
@@ -705,6 +710,7 @@ function registerPanelIpc() {
  };
  ipcMain.handle('app:state', guard(() => ({
   run: lastRun, readerUrl: foreground ? foreground.wc.getURL() : '', outDir: settings.outDir, version: app.getVersion(),
+  update: updates ? updates.state() : null, autoUpdate: settings.autoUpdate,
   ...styleState()
  })));
  ipcMain.handle('app:style-toggle', guard((id, enabled) => {
@@ -788,6 +794,10 @@ function registerPanelIpc() {
   const problem = await shell.openPath(settings.outDir);
   return problem ? {error: problem} : {};
  }));
+ ipcMain.handle('app:update-check', guard(() => updates.check(true)));
+ ipcMain.handle('app:update-install', guard(() => ({ok: updates.installNow()})));
+ ipcMain.handle('app:update-download', guard(() => {updates.openDownload(); return {};}));
+ ipcMain.handle('app:update-auto', guard(on => {settings.autoUpdate = on === true; saveSettings(); return {autoUpdate: settings.autoUpdate};}));
  ipcMain.handle('app:nav', guard(action => {
   if (!foreground) return {};
   const history = foreground.wc.navigationHistory;
@@ -804,7 +814,12 @@ function buildMenu() {
  const reload = () => foreground && foreground.wc.reload();
  Menu.setApplicationMenu(Menu.buildFromTemplate([
   ...(process.platform === 'darwin' ? [{role: 'appMenu'}] : []),
-  {label: 'File', submenu: [{label: 'Open save folder', click: () => {fs.mkdirSync(settings.outDir, {recursive: true}); shell.openPath(settings.outDir);}}, {label: 'Save page report (for bug reports)', click: async () => {
+  {label: 'File', submenu: [{label: 'Check for updates…', click: () => {
+   updates.check(true).then(state => {
+    if (state.status === 'unavailable' || state.status === 'error') dialog.showMessageBox(win, {type: 'info', message: 'Could not check for updates', detail: state.message});
+   });
+   panel.webContents.executeJavaScript(`document.querySelector('[data-tab="settings"]').click();document.getElementById('updates-card').scrollIntoView()`).catch(() => {});
+  }}, {type: 'separator'}, {label: 'Open save folder', click: () => {fs.mkdirSync(settings.outDir, {recursive: true}); shell.openPath(settings.outDir);}}, {label: 'Save page report (for bug reports)', click: async () => {
    if (!foreground) return;
    try {
     const file = await writeDiagnostic(foreground, 'current', {});
@@ -851,6 +866,34 @@ async function createWindow() {
  primary.wc.on('did-navigate', (_e, url) => {if (isSiteUrl(url) && runner.current()?.status !== 'running') {settings.lastUrl = url; saveSettings();}});
  if (process.env.DREAMY_TEST_RUN) startTest();
  if (process.env.DREAMY_TEST_EPUB) startEpubTest();
+ startUpdates();
+}
+
+// ---- self-updating (lib/updater.js) -----------------------------------------
+let updates = null;
+function startUpdates() {
+ let updater = null;
+ // Only the installed app updates itself; `npm start` and the tests do not.
+ if (app.isPackaged && !TEST) {
+  try {
+   updater = require('electron-updater').autoUpdater;
+   updater.logger = null;
+  } catch (error) {console.error(error);}
+ }
+ updates = createUpdateManager({
+  updater,
+  currentVersion: app.getVersion(),
+  platform: process.platform,
+  arch: process.arch,
+  portable: !!process.env.PORTABLE_EXECUTABLE_DIR,
+  isBusy: () => runner.current()?.status === 'running',
+  autoCheck: () => settings.autoUpdate,
+  publish: state => {if (panel && !panel.webContents.isDestroyed()) panel.webContents.send('app:update', state);},
+  ask: async question => (await dialog.showMessageBox(win, {type: 'info', ...question})).response,
+  openUrl: url => shell.openExternal(url),
+  quitAndInstall: () => updater.quitAndInstall(false, true)
+ });
+ updates.start();
 }
 
 // ---- test hooks (environment variables only) -------------------------------

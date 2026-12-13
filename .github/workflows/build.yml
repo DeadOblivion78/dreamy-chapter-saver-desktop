@@ -1,11 +1,15 @@
 name: Build installers
 
-# Builds the Windows and Mac apps on every push to main and on demand, and
-# publishes them as the GitHub release for the version in package.json
-# (replacing that release's files if it already exists).
+# Builds the Windows and Mac apps on every push to main, on pull requests and
+# on demand. Pushes to main publish them as the release for the version in
+# package.json, here and in the public downloads repo that the app's
+# self-updater reads (DeadOblivion78/dreamy-chapter-saver-releases).
+# Publishing there needs the RELEASES_TOKEN secret: a fine-grained token with
+# Contents read and write on that repo.
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -47,7 +51,14 @@ jobs:
             dist/*.exe
             dist/*.dmg
             dist/*.zip
+            dist/*.blockmap
+            dist/latest*.yml
           if-no-files-found: error
+      - name: Installer sizes
+        shell: bash
+        run: |
+          shopt -s nullglob
+          ls -l dist/*.exe dist/*.dmg dist/*.zip | awk '{printf "%8.1f MB  %s\n", $5/1048576, $9}' | tee -a "$GITHUB_STEP_SUMMARY"
 
   release:
     needs: build
@@ -59,7 +70,13 @@ jobs:
         with:
           path: out
           merge-multiple: true
-      - name: Publish release
+      - name: Check the update files are complete
+        run: |
+          ls -l out
+          for f in latest.yml latest-mac.yml; do test -f "out/$f" || { echo "missing $f"; exit 1; }; done
+          grep -q 'win-x64.exe' out/latest.yml && grep -q 'win-arm64.exe' out/latest.yml
+          grep -q 'mac-arm64.zip' out/latest-mac.yml && grep -q 'mac-x64.zip' out/latest-mac.yml
+      - name: Publish release (private repo)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -69,4 +86,20 @@ jobs:
           else
             gh release create "$version" out/* --title "Dreamy Chapter Saver $version" --target "$GITHUB_SHA" \
               --notes "Windows: the win-x64 .exe is the installer, win-portable.exe runs without installing. Mac: arm64 .dmg for Apple silicon, x64 .dmg for Intel. See the README for first-launch steps."
+          fi
+      - name: Publish release (public downloads repo, used by self-update)
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          REPO: DeadOblivion78/dreamy-chapter-saver-releases
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::RELEASES_TOKEN secret is not set, so this version was not published for self-update."
+            exit 0
+          fi
+          version="v$(node -p "require('./package.json').version")"
+          if gh release view "$version" -R "$REPO" >/dev/null 2>&1; then
+            gh release upload "$version" out/* --clobber -R "$REPO"
+          else
+            gh release create "$version" out/* -R "$REPO" --title "Dreamy Chapter Saver $version" --latest \
+              --notes "Windows: Dreamy-Chapter-Saver-*-win-x64.exe is the installer (win-arm64 for ARM PCs) and updates itself; win-portable.exe runs without installing. Mac: arm64 .dmg for Apple silicon, x64 .dmg for Intel. The .yml, .blockmap and .zip files are used by the app's updater."
           fi

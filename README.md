@@ -6,10 +6,23 @@ The export code is the same code as your extension: the readiness checks (text, 
 
 ## Install
 
-Download the latest build from the repository's **Releases** page (or the **Actions** tab, newest "Build installers" run).
+Download the latest build from the public downloads page, [dreamy-chapter-saver-releases](https://github.com/DeadOblivion78/dreamy-chapter-saver-releases/releases/latest) (also on this repository's **Releases** page).
 
 - **Windows**: `Dreamy-Chapter-Saver-<version>-win-x64.exe` is the installer. The `win-portable.exe` runs without installing. Windows SmartScreen may warn because the app is not signed by a publisher: click **More info**, then **Run anyway**.
 - **Mac**: open the `.dmg` that matches your Mac (`arm64` for Apple silicon M1–M4, `x64` for Intel) and drag the app to Applications. The app is not notarized by Apple, so the first time, right-click it and choose **Open**, then **Open** again. If macOS says the app is damaged, run `xattr -cr "/Applications/Dreamy Chapter Saver.app"` in Terminal once.
+
+## Updates
+
+From 2.10.0 the app checks the downloads page when it starts and every 6 hours (Settings > Updates, or File > Check for updates…).
+
+- **Windows installer**: the new version downloads in the background, only the parts that changed, and installs when you click **Restart and update** or next time you quit. A prompt never interrupts a saving run.
+- **Mac and the Windows portable .exe**: these cannot replace themselves (Mac needs a paid Apple signing certificate), so the app says a new version is available and **Download** fetches the right file. Settings are kept.
+
+The source stays private; only the installers and the update files (`latest*.yml`, `.blockmap`) are published to the public repo. Publishing needs the `RELEASES_TOKEN` Actions secret (fine-grained token, Contents: read and write on `dreamy-chapter-saver-releases`). Without it the build still publishes here and warns.
+
+## Size
+
+Only English Chromium language files are shipped, installers use maximum compression, and Windows gets one installer per CPU instead of an extra combined x64 + ARM installer. Most of the size is Electron's own copy of Chromium.
 
 ## Run from source
 
@@ -18,7 +31,7 @@ You need Node.js 20 or newer.
     npm install
     npm start
 
-To build installers yourself: `npm run dist:win` on Windows, `npm run dist:mac` on a Mac. Pushing to `main` builds both on GitHub; pushing a tag such as `v2.0.1` also publishes them as a release.
+To build installers yourself: `npm run dist:win` on Windows, `npm run dist:mac` on a Mac. Pushing to `main` builds both on GitHub and publishes them as the release for the version in `package.json`; bump the version for a new release.
 
 On Linux, if Electron stops with a sandbox error, run `npx electron . --no-sandbox`.
 
@@ -73,7 +86,7 @@ On **Existing EPUBs**, drop folders or EPUB files on the box, or use **Add folde
 
 ## Tests
 
-`npm test` (under `xvfb-run` on Linux) runs the app against a local mock of the site: ranges, custom lists, "current + last" ending at the last or a locked chapter, stop, Escape and manual navigation. `xvfb-run -a node test/epub.js` checks the existing-EPUB tool (copies, replace, switches, second run).
+`npm test` (under `xvfb-run` on Linux) runs the app against a local mock of the site: ranges, custom lists, "current + last" ending at the last or a locked chapter, stop, Escape and manual navigation. `node test/updater.js` (also part of `npm test`) checks the self-update logic with a fake updater. `xvfb-run -a node test/epub.js` checks the existing-EPUB tool (copies, replace, switches, second run).
 
 ## What changed from the extension
 

@@ -375,8 +375,36 @@ for(const place of titlePlaces) el('title-'+place).addEventListener('change',()=
  if(epubTotal && !epubBusy) setTimeout(epubPreviewNow,150);
 });
 
+// ---- updates ----
+function renderUpdate(u) {
+ if(!u) return;
+ const text={
+  unavailable:u.message,
+  idle:`You have version ${u.current}.`,
+  checking:'Checking for updates…',
+  latest:`You have the latest version (${u.current}).`,
+  available:`Version ${u.version} is available (you have ${u.current}).`,
+  downloading:`Downloading version ${u.version||''}… ${u.percent||0}%`,
+  ready:`Version ${u.version} is ready. It installs when you restart or quit.`,
+  error:`Update check failed: ${u.message}`
+ }[u.status]||'';
+ el('update-status').textContent=text;
+ el('update-bar').hidden=u.status!=='downloading';
+ el('update-bar').firstElementChild.style.width=(u.percent||0)+'%';
+ el('update-install').hidden=u.status!=='ready';
+ el('update-download').hidden=!(u.status==='available' && !u.selfInstall);
+ el('update-check').disabled=['checking','downloading','unavailable'].includes(u.status);
+}
+dreamyApp.onUpdate(renderUpdate);
+el('update-check').addEventListener('click',async()=>{const r=await dreamyApp.updateCheck();if(r&&r.status)renderUpdate(r);});
+el('update-install').addEventListener('click',()=>dreamyApp.updateInstall());
+el('update-download').addEventListener('click',()=>dreamyApp.updateDownload());
+el('update-auto').addEventListener('change',e=>dreamyApp.updateAuto(e.target.checked));
+
 (async()=>{
  const state=await dreamyApp.state();
+ renderUpdate(state.update);
+ el('update-auto').checked=state.autoUpdate!==false;
  renderStyles(state);
  el('version').textContent='Desktop version '+state.version;
  el('folder').textContent=state.outDir;el('folder').title=state.outDir;

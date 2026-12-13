@@ -69,6 +69,12 @@
 <label class="check"><input id="include-style" type="checkbox">Keep the page's colours and fonts</label>
 <label class="check"><input id="stop-empty" type="checkbox" checked>Stop if a chapter has under 30 words</label>
 </div>
+<div id="updates-card" class="card"><h2>Updates</h2>
+<p id="update-status" class="hint" aria-live="polite"></p>
+<div id="update-bar" class="update-bar" hidden><span></span></div>
+<div class="folder-buttons"><button id="update-check" type="button">Check for updates</button><button id="update-install" type="button" class="primary" hidden>Restart and update</button><button id="update-download" type="button" class="primary" hidden>Download</button></div>
+<label class="check"><input id="update-auto" type="checkbox" checked>Check for updates automatically</label>
+</div>
 <details id="styles-section" class="card"><summary>Page styles <span id="styles-count" class="muted"></span></summary>
 <p class="hint">Same as Save as eBook's Style Library: enabled styles are put on the page before it is captured, what they hide is left out, and their CSS goes into the EPUB.</p>
 <ul id="styles-list" class="styles-list"></ul>

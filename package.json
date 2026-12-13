@@ -1,14 +1,14 @@
 {
   "name": "dreamy-chapter-saver-desktop",
   "productName": "Dreamy Chapter Saver",
-  "version": "2.9.0",
+  "version": "2.10.0",
   "description": "Desktop app that saves Dreamy Translations chapters as EPUB files.",
   "main": "main.js",
   "license": "MIT",
   "private": true,
   "scripts": {
     "start": "electron .",
-    "test": "node test/all.js",
+    "test": "node test/updater.js && node test/all.js",
     "dist": "electron-builder --publish never",
     "dist:win": "electron-builder --win --publish never",
     "dist:mac": "electron-builder --mac --publish never"
@@ -30,7 +30,12 @@
       "build/icon.png",
       "package.json",
       "NOTICE.txt",
-      "styles/**"
+      "styles/**",
+      "!**/*.map",
+      "!**/*.d.ts",
+      "!**/*.md",
+      "!**/{test,tests,__tests__,docs,example,examples}/**",
+      "!**/{CHANGELOG,HISTORY,AUTHORS}*"
     ],
     "directories": {
       "output": "dist"
@@ -59,7 +64,9 @@
     "nsis": {
       "oneClick": false,
       "perMachine": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "buildUniversalInstaller": false,
+      "differentialPackage": true
     },
     "mac": {
       "target": [
@@ -87,6 +94,24 @@
     "linux": {
       "target": "AppImage",
       "category": "Office"
+    },
+    "electronLanguages": [
+      "en-US"
+    ],
+    "compression": "maximum",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "DeadOblivion78",
+        "repo": "dreamy-chapter-saver-releases",
+        "releaseType": "release"
+      }
+    ],
+    "dmg": {
+      "format": "UDBZ"
     }
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }

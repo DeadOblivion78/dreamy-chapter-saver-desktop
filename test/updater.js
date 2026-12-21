@@ -108,6 +108,16 @@ const cases = {
   await m.check(true);
   assert.equal(m.state().status, 'unavailable');
  },
+ async 'mac stays quiet when the newest release has no Mac build'() {
+  const updater = fake(async () => {throw new Error('Cannot find latest-mac.yml in the latest release artifacts (https://github.com/x/y/releases/download/v2.10.1/latest-mac.yml): HttpError: 404');});
+  const {m, log} = make({updater, platform: 'darwin', arch: 'arm64'});
+  m.start(1e9);
+  await m.check(false);
+  assert.equal(m.state().status, 'error');
+  assert.equal(m.state().message, 'No Mac download for the newest version yet.');
+  assert.equal(log.asked.length, 0);
+  assert.equal(log.opened.length, 0);
+ },
  async 'download links'() {
   assert.match(downloadUrl('v2.11.0', 'darwin', 'x64'), /2\.11\.0-mac-x64\.dmg$/);
   assert.match(downloadUrl('2.11.0', 'win32', 'arm64', false), /2\.11\.0-win-arm64\.exe$/);

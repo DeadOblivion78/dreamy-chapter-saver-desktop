@@ -31,7 +31,7 @@ You need Node.js 20 or newer.
     npm install
     npm start
 
-To build installers yourself: `npm run dist:win` on Windows, `npm run dist:mac` on a Mac. Pushing to `main` builds both on GitHub and publishes them as the release for the version in `package.json`; bump the version for a new release.
+To build installers yourself: `npm run dist:win` on Windows, `npm run dist:mac` on a Mac. Pushing to `main` builds on GitHub and publishes the release for the version in `package.json`; bump the version for a new release. Mac builds are paused for now, so releases are Windows only: set the repository variable `BUILD_MAC` to `true` (Settings > Secrets and variables > Actions > Variables) to build Mac again, or run the workflow by hand with "Also build the Mac app" ticked for one release. While paused, the Mac app finds no update and says so.
 
 On Linux, if Electron stops with a sandbox error, run `npx electron . --no-sandbox`.
 

@@ -1,16 +1,27 @@
 name: Build installers
 
-# Builds the Windows and Mac apps on every push to main, on pull requests and
-# on demand. Pushes to main publish them as the release for the version in
+# Builds the Windows app (and the Mac app when turned on, see below) on every
+# push to main, on pull requests and on demand. Pushes to main publish them as the release for the version in
 # package.json, here and in the public downloads repo that the app's
 # self-updater reads (DeadOblivion78/dreamy-chapter-saver-releases).
 # Publishing there needs the RELEASES_TOKEN secret: a fine-grained token with
 # Contents read and write on that repo.
+#
+# Mac builds are paused (they are the slow part). To turn them back on for
+# every build, set the repository variable BUILD_MAC to true (Settings >
+# Secrets and variables > Actions > Variables). For a single run, start this
+# workflow by hand (Actions > Build installers > Run workflow) and tick
+# "Also build the Mac app".
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      mac:
+        description: Also build the Mac app
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -22,17 +33,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.pick.outputs.matrix }}
+      mac: ${{ steps.pick.outputs.mac }}
+    steps:
+      - id: pick
+        env:
+          MAC: ${{ inputs.mac == true || vars.BUILD_MAC == 'true' }}
+        run: |
+          win='{"os":"windows-latest","target":"--win","name":"windows"}'
+          mac='{"os":"macos-latest","target":"--mac","name":"mac"}'
+          if [ "$MAC" = "true" ]; then list="[$win,$mac]"; else list="[$win]"; echo "Mac build skipped (paused)." >> "$GITHUB_STEP_SUMMARY"; fi
+          echo "matrix={\"include\":$list}" >> "$GITHUB_OUTPUT"
+          echo "mac=$MAC" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: plan
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            target: --win
-            name: windows
-          - os: macos-latest
-            target: --mac
-            name: mac
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -61,7 +82,7 @@ jobs:
           ls -l dist/*.exe dist/*.dmg dist/*.zip | awk '{printf "%8.1f MB  %s\n", $5/1048576, $9}' | tee -a "$GITHUB_STEP_SUMMARY"
 
   release:
-    needs: build
+    needs: [plan, build]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
@@ -71,11 +92,27 @@ jobs:
           path: out
           merge-multiple: true
       - name: Check the update files are complete
+        env:
+          MAC: ${{ needs.plan.outputs.mac }}
         run: |
           ls -l out
-          for f in latest.yml latest-mac.yml; do test -f "out/$f" || { echo "missing $f"; exit 1; }; done
+          test -f out/latest.yml || { echo "missing latest.yml"; exit 1; }
           grep -q 'win-x64.exe' out/latest.yml && grep -q 'win-arm64.exe' out/latest.yml
-          grep -q 'mac-arm64.zip' out/latest-mac.yml && grep -q 'mac-x64.zip' out/latest-mac.yml
+          if [ "$MAC" = "true" ]; then
+            test -f out/latest-mac.yml || { echo "missing latest-mac.yml"; exit 1; }
+            grep -q 'mac-arm64.zip' out/latest-mac.yml && grep -q 'mac-x64.zip' out/latest-mac.yml
+          fi
+      - name: Release notes
+        env:
+          MAC: ${{ needs.plan.outputs.mac }}
+        run: |
+          win="Windows: Dreamy-Chapter-Saver-*-win-x64.exe is the installer (win-arm64 for ARM PCs) and updates itself; win-portable.exe runs without installing."
+          if [ "$MAC" = "true" ]; then
+            mac=" Mac: arm64 .dmg for Apple silicon, x64 .dmg for Intel."
+          else
+            mac=" No Mac build for this version."
+          fi
+          echo "NOTES=$win$mac The .yml, .blockmap and .zip files are used by the app's updater." >> "$GITHUB_ENV"
       - name: Publish release (private repo)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -85,7 +122,7 @@ jobs:
             gh release upload "$version" out/* --clobber
           else
             gh release create "$version" out/* --title "Dreamy Chapter Saver $version" --target "$GITHUB_SHA" \
-              --notes "Windows: the win-x64 .exe is the installer, win-portable.exe runs without installing. Mac: arm64 .dmg for Apple silicon, x64 .dmg for Intel. See the README for first-launch steps."
+              --notes "$NOTES See the README for first-launch steps."
           fi
       - name: Publish release (public downloads repo, used by self-update)
         env:
@@ -101,5 +138,5 @@ jobs:
             gh release upload "$version" out/* --clobber -R "$REPO"
           else
             gh release create "$version" out/* -R "$REPO" --title "Dreamy Chapter Saver $version" --latest \
-              --notes "Windows: Dreamy-Chapter-Saver-*-win-x64.exe is the installer (win-arm64 for ARM PCs) and updates itself; win-portable.exe runs without installing. Mac: arm64 .dmg for Apple silicon, x64 .dmg for Intel. The .yml, .blockmap and .zip files are used by the app's updater."
+              --notes "$NOTES"
           fi

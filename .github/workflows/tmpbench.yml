@@ -5,7 +5,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
       - uses: actions/setup-node@v4
         with: {node-version: 22}
-      - run: cd tmpbench && node gen.js && node bench.js
+      - run: npm ci && node node_modules/electron/install.js && cd tmpbench && node gen.js && node app.js
         shell: bash

@@ -635,7 +635,7 @@ function epubProgress(stage, data) {
  const now = Date.now();
  if (data.phase === 'tick' && !(data.total !== undefined && data.done === data.total) && now - (epubSentAt[stage] || 0) < 60) return;
  epubSentAt[stage] = now;
- if (panel && !panel.webContents.isDestroyed()) panel.webContents.send('app:epub-progress', {stage, ...data});
+ if (panel && !panel.webContents.isDestroyed()) panel.webContents.send('app:epub-progress', {stage, ...data, ...(TEST ? {at: now} : {})});
 }
 const yieldToUi = () => new Promise(resolve => setImmediate(resolve));
 async function epubApply(mode) {
@@ -961,7 +961,7 @@ function startEpubTest() {
   dialog.showOpenDialog = async () => ({canceled: false, filePaths: config.paths});
   const click = id => panel.webContents.executeJavaScript(`document.getElementById(${JSON.stringify(id)}).click()`);
   await panel.webContents.executeJavaScript(`document.querySelector('[data-tab="epubs"]').click()`);
-  await panel.webContents.executeJavaScript(`window.__prog=[];dreamyApp.onEpubProgress(m=>window.__prog.push({...m,at:Date.now()}));0`);
+  await panel.webContents.executeJavaScript(`window.__prog=[];dreamyApp.onEpubProgress(m=>window.__prog.push(m));0`);
   // Waits for a stage to finish, so a batch of any size can be tested.
   const finished = async stage => {
    for (let tries = 0; tries < 900 && !await panel.webContents.executeJavaScript(`window.__prog.some(m=>m.stage===${JSON.stringify(stage)}&&m.phase==='end')`); tries++) await sleep(100);

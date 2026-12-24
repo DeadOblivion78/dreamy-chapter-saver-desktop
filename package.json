@@ -1,7 +1,7 @@
 {
   "name": "dreamy-chapter-saver-desktop",
   "productName": "Dreamy Chapter Saver",
-  "version": "2.10.1",
+  "version": "2.11.0",
   "description": "Desktop app that saves Dreamy Translations chapters as EPUB files.",
   "main": "main.js",
   "license": "MIT",

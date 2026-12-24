@@ -65,6 +65,11 @@ jobs:
       - run: npx electron-builder ${{ matrix.target }} --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      # Worker threads load from inside the packaged app, so test that one.
+      - name: Test the existing-EPUB tool in the built app
+        if: matrix.name == 'windows'
+        shell: bash
+        run: DREAMY_TEST_APP="$PWD/dist/win-unpacked/Dreamy Chapter Saver.exe" node test/epub-pool.js
       - uses: actions/upload-artifact@v4
         with:
           name: dreamy-chapter-saver-${{ matrix.name }}

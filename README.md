@@ -82,11 +82,12 @@ On **Existing EPUBs**, drop folders or EPUB files on the box, or use **Add folde
 - **Save copies** (default): the originals stay as they are. Pick any destination with **Change destination…** (default: `Shortened titles` inside your save folder). Every folder you added gets a same-named folder in the destination, subfolders included, with its shortened EPUBs inside. Two added folders with the same name become `Name` and `Name (2)`. Single files go into a folder named after the folder they came from.
 - **Replace the originals**: rewrites each changed EPUB in place (and renames it if "File name" is on). The app asks you to confirm first, and this cannot be undone.
 - Progress bars show the scan (folders searched, EPUBs found so far), the title check, and the saving or replacing (done of total, with the file being worked on). Updates are throttled, so batches of hundreds stay smooth.
+- Checking and rebuilding books runs on several CPU cores at once: three quarters of the CPU's threads, at most 16 (12 on an 8-core, 16-thread CPU). One part of the app still does all the writing, in list order, and every rebuilt book is still checked before it is written.
 - Books that are already short are left alone, so it is safe to run twice. A book that cannot be read is reported and skipped.
 
 ## Tests
 
-`npm test` (under `xvfb-run` on Linux) runs the app against a local mock of the site: ranges, custom lists, "current + last" ending at the last or a locked chapter, stop, Escape and manual navigation. `node test/updater.js` (also part of `npm test`) checks the self-update logic with a fake updater. `xvfb-run -a node test/epub.js` checks the existing-EPUB tool (copies, replace, switches, second run).
+`npm test` (under `xvfb-run` on Linux) runs the app against a local mock of the site: ranges, custom lists, "current + last" ending at the last or a locked chapter, stop, Escape and manual navigation. `node test/updater.js` (also part of `npm test`) checks the self-update logic with a fake updater. `xvfb-run -a node test/epub.js` checks the existing-EPUB tool (copies, replace, switches, second run). `xvfb-run -a node test/epub-pool.js` checks its multi-core side (order, name clashes, damaged books, crashed workers, closing half-way); set `DREAMY_TEST_APP` to a built app to run it on that. CI does so on the Windows build.
 
 ## What changed from the extension
 

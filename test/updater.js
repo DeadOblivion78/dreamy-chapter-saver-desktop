@@ -13,13 +13,13 @@ function fake(script) {
  return u;
 }
 function make(overrides) {
- const log = {states: [], asked: [], opened: [], installed: 0};
+ const log = {states: [], asked: [], opened: [], installed: 0, restarted: 0};
  let busy = false;
  const o = {
-  currentVersion: '2.10.0', platform: 'win32', arch: 'x64', portable: false,
+  currentVersion: '2.10.0', installedVersion: '2.10.0', codeUpdates: null, platform: 'win32', arch: 'x64', portable: false,
   isBusy: () => busy, autoCheck: () => true,
   publish: s => log.states.push(s), ask: async q => {log.asked.push(q); return 0;},
-  openUrl: url => log.opened.push(url), quitAndInstall: () => log.installed++,
+  openUrl: url => log.opened.push(url), quitAndInstall: () => log.installed++, restart: () => log.restarted++,
   ...overrides
  };
  const m = createUpdateManager(o);
@@ -46,6 +46,69 @@ const cases = {
   assert.match(log.asked[0].message, /2\.11\.0 is ready/);
   await new Promise(resolve => setTimeout(resolve, 350));
   assert.equal(log.installed, 1);
+ },
+ async 'a code-only update goes in place, for the portable app too, without the installer'() {
+  for (const portable of [false, true]) {
+   const updater = fake(async () => {throw Error('must not be asked');});
+   const codeUpdates = {check: async () => ({action: 'code', manifest: {version: '2.12.0'}}), download: async (m, progress) => {progress(50.7); progress(100);}};
+   const {m, log} = make({updater, codeUpdates, portable});
+   m.start(1e9);
+   await m.check(false);
+   await tick();
+   assert.ok(log.states.some(s => s.status === 'downloading' && s.percent === 50 && s.version === '2.12.0'));
+   assert.equal(m.state().status, 'ready');
+   assert.equal(updater.checks, 0);
+   await new Promise(resolve => setTimeout(resolve, 350));
+   assert.deepEqual([log.restarted, log.installed, log.opened.length], [1, 0, 0]);
+  }
+ },
+ async 'a new Electron goes through the installer, or the download page for portable'() {
+  const codeUpdates = {check: async () => ({action: 'installer', manifest: {version: '3.0.0'}}), download: async () => {throw Error('must not download');}};
+  const updater = () => fake(async u => {u.emit('update-available', {version: '3.0.0'}); if (u.autoDownload) u.emit('update-downloaded', {version: '3.0.0'});});
+  const installed = make({updater: updater(), codeUpdates});
+  installed.m.start(1e9);
+  await installed.m.check(false);
+  await new Promise(resolve => setTimeout(resolve, 350));
+  assert.deepEqual([installed.log.installed, installed.log.restarted], [1, 0]);
+  const portable = make({updater: updater(), codeUpdates, portable: true});
+  portable.m.start(1e9);
+  await portable.m.check(false);
+  await tick();
+  assert.match(portable.log.opened[0], /3\.0\.0-win-portable\.exe$/);
+ },
+ async 'without update information a newer running code is never replaced by the same or an older installer'() {
+  const updater = fake(async () => {});
+  const codeUpdates = {check: async () => ({action: 'unknown'})};
+  const {m} = make({updater, codeUpdates, currentVersion: '2.12.0'});
+  m.start(1e9);
+  await m.check(true);
+  assert.equal(updater.checks, 0);
+  assert.equal(m.state().status, 'error');
+  const plain = make({updater, codeUpdates});
+  plain.m.start(1e9);
+  await plain.m.check(true);
+  assert.equal(updater.checks, 1);
+ },
+ async 'failed small updates leave a message and can be tried again; restart waits for saving'() {
+  let broken = true;
+  const codeUpdates = {check: async () => ({action: 'code', manifest: {version: '2.12.0'}}), download: async () => {if (broken) throw Error('The update download was cut short.');}};
+  const {m, log, setBusy} = make({updater: null, codeUpdates});
+  m.start(1e9);
+  await m.check(false);
+  await tick();
+  assert.equal(m.state().status, 'error');
+  assert.match(m.state().message, /cut short/);
+  assert.equal(log.asked.length, 0);
+  broken = false;
+  setBusy(true);
+  await m.check(false);
+  await tick();
+  assert.equal(m.state().status, 'ready');
+  assert.equal(m.installNow(), false);
+  setBusy(false);
+  m.idle();
+  await new Promise(resolve => setTimeout(resolve, 350));
+  assert.equal(log.restarted, 1);
  },
  async 'mac only tells and opens the right download'() {
   const updater = fake(async u => u.emit('update-available', {version: '2.11.0'}));

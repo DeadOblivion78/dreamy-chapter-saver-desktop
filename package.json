@@ -1,19 +1,20 @@
 {
   "name": "dreamy-chapter-saver-desktop",
   "productName": "Dreamy Chapter Saver",
-  "version": "2.11.0",
+  "version": "2.12.0",
   "description": "Desktop app that saves Dreamy Translations chapters as EPUB files.",
-  "main": "main.js",
+  "main": "boot.js",
   "license": "MIT",
   "private": true,
   "scripts": {
     "start": "electron .",
-    "test": "node test/updater.js && node test/all.js",
+    "test": "node test/updater.js && node test/code-update.js && node test/all.js",
     "dist": "electron-builder --publish never",
     "dist:win": "electron-builder --win --publish never",
     "dist:mac": "electron-builder --mac --publish never"
   },
   "devDependencies": {
+    "@electron/asar": "^3.4.1",
     "electron": "^45.7.0",
     "electron-builder": "^26.0.0"
   },
@@ -22,6 +23,7 @@
     "productName": "Dreamy Chapter Saver",
     "artifactName": "Dreamy-Chapter-Saver-${version}-${os}-${arch}.${ext}",
     "files": [
+      "boot.js",
       "main.js",
       "preload-*.js",
       "lib/**",
@@ -59,7 +61,8 @@
       "icon": "build/icon.png"
     },
     "portable": {
-      "artifactName": "Dreamy-Chapter-Saver-${version}-win-portable.${ext}"
+      "artifactName": "Dreamy-Chapter-Saver-${version}-win-portable.${ext}",
+      "unpackDirName": true
     },
     "nsis": {
       "oneClick": false,

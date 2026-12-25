@@ -380,13 +380,13 @@ function renderUpdate(u) {
  if(!u) return;
  const text={
   unavailable:u.message,
-  idle:`You have version ${u.current}.`,
+  idle:u.message||`You have version ${u.current}.`,
   checking:'Checking for updates…',
   latest:`You have the latest version (${u.current}).`,
   available:`Version ${u.version} is available (you have ${u.current}).`,
   downloading:`Downloading version ${u.version||''}… ${u.percent||0}%`,
-  ready:`Version ${u.version} is ready. It installs when you restart or quit.`,
-  error:`Update check failed: ${u.message}`
+  ready:u.small?`Version ${u.version} is ready. Restart to use it now, or get it the next time you open the app.`:`Version ${u.version} is ready. It installs when you restart or quit.`,
+  error:`Could not update: ${u.message}`
  }[u.status]||'';
  el('update-status').textContent=text;
  el('update-bar').hidden=u.status!=='downloading';
@@ -397,7 +397,7 @@ function renderUpdate(u) {
 }
 dreamyApp.onUpdate(renderUpdate);
 el('update-check').addEventListener('click',async()=>{const r=await dreamyApp.updateCheck();if(r&&r.status)renderUpdate(r);});
-el('update-install').addEventListener('click',()=>dreamyApp.updateInstall());
+el('update-install').addEventListener('click',async()=>{const r=await dreamyApp.updateInstall();if(r&&r.busy)el('update-status').textContent='Something is still being saved. The app asks again when it is done.';});
 el('update-download').addEventListener('click',()=>dreamyApp.updateDownload());
 el('update-auto').addEventListener('change',e=>dreamyApp.updateAuto(e.target.checked));
 

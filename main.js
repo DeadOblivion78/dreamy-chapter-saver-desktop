@@ -1,9 +1,14 @@
 'use strict';
-const {app, BaseWindow, WebContentsView, ipcMain, session, dialog, shell, Menu} = require('electron');
+const {app, BaseWindow, WebContentsView, ipcMain, session, dialog, shell, Menu, net} = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const {randomUUID} = require('node:crypto');
+
+// Starts and updates this code, see boot.js. The installed program can be older
+// than the code that runs in it, so app.getVersion() is not the app's version.
+const boot = globalThis.dreamyBoot;
+const VERSION = require('./package.json').version;
 
 const SITE = 'https://dreamy-translations.com';
 const PARTITION = 'persist:dreamy';
@@ -17,7 +22,6 @@ if (TEST) {
  app.commandLine.appendSwitch('ignore-certificate-errors');
  app.commandLine.appendSwitch('no-sandbox');
  app.commandLine.appendSwitch('no-proxy-server');
- if (process.env.DREAMY_TEST_USERDATA) app.setPath('userData', process.env.DREAMY_TEST_USERDATA);
 }
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 
@@ -27,7 +31,8 @@ const {createRunner, describeDroppedImages} = require('./lib/runner.js');
 const Styles = require('./lib/styles.js');
 const EpubTitles = require('./lib/epub-titles.js');
 const {createEpubPool, inOrder} = require('./lib/epub-pool.js');
-const {createUpdateManager} = require('./lib/updater.js');
+const {createUpdateManager, RELEASES} = require('./lib/updater.js');
+const {createCodeUpdates} = require('./lib/code-update.js');
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 let win, panel, ses;
@@ -276,7 +281,7 @@ ipcMain.on('reader-hello', event => {
 ipcMain.on('reader-scripts', event => {
  event.returnValue = fromReader(event) ? bundle() : '';
 });
-ipcMain.on('app-version', event => {event.returnValue = app.getVersion();});
+ipcMain.on('app-version', event => {event.returnValue = VERSION;});
 ipcMain.on('reader-escape', event => {if (fromReader(event)) runner.stop();});
 ipcMain.on('reader-error', (event, text) => {if (fromReader(event)) console.error('Page script error:', text);});
 const jobFor = (event, message) => {
@@ -334,7 +339,7 @@ async function writeDiagnostic(slot, chapter, extra) {
  const dir = path.join(settings.outDir, '_reports');
  fs.mkdirSync(dir, {recursive: true});
  const file = path.join(dir, `chapter-${chapter}-${Date.now()}.json`);
- fs.writeFileSync(file, JSON.stringify({app: app.getVersion(), platform: process.platform, chapter, settings: {readerMode: settings.readerMode, includeStyle: settings.includeStyle}, ...extra, ...info}, null, 1));
+ fs.writeFileSync(file, JSON.stringify({app: VERSION, program: `${boot.bundled} / Electron ${process.versions.electron}`, platform: process.platform, chapter, settings: {readerMode: settings.readerMode, includeStyle: settings.includeStyle}, ...extra, ...info}, null, 1));
  if (runId) reportOfRun = {id: runId, file};
  return file;
 }
@@ -637,6 +642,14 @@ function epubProgress(stage, data) {
  epubSentAt[stage] = now;
  if (panel && !panel.webContents.isDestroyed()) panel.webContents.send('app:epub-progress', {stage, ...data, ...(TEST ? {at: now} : {})});
 }
+// An update never restarts the app while EPUBs are being worked on.
+let epubTasks = 0;
+async function epubBusy(task) {
+ epubTasks++;
+ try {return await task();} finally {
+  if (!--epubTasks && updates) updates.idle();
+ }
+}
 const yieldToUi = () => new Promise(resolve => setImmediate(resolve));
 async function epubApply(mode) {
  if (!epubFiles.length) throw Error('Add some EPUBs first.');
@@ -713,11 +726,11 @@ function registerPanelIpc() {
   if (!fromPanel(event)) return {error: 'Not allowed.'};
   try {return await handler(...args);} catch (error) {return {error: error.message};}
  };
- ipcMain.handle('app:state', guard(() => ({
-  run: lastRun, readerUrl: foreground ? foreground.wc.getURL() : '', outDir: settings.outDir, version: app.getVersion(),
+ ipcMain.handle('app:state', guard(() => {panelAnswered(); return {
+  run: lastRun, readerUrl: foreground ? foreground.wc.getURL() : '', outDir: settings.outDir, version: VERSION,
   update: updates ? updates.state() : null, autoUpdate: settings.autoUpdate,
   ...styleState()
- })));
+ };}));
  ipcMain.handle('app:style-toggle', guard((id, enabled) => {
   if (runner.current()?.status === 'running') throw Error('Change styles after the run.');
   settings.styleLibrary = Styles.setEnabled(settings.styleLibrary, String(id), enabled === true);
@@ -746,17 +759,17 @@ function registerPanelIpc() {
   saveSettings();
   return {...styleState(), imported: imported.library.entries.length, stripped: imported.stripped};
  }));
- ipcMain.handle('app:epub-add', guard(paths => epubAdd(paths)));
+ ipcMain.handle('app:epub-add', guard(paths => epubBusy(() => epubAdd(paths))));
  ipcMain.handle('app:epub-state', guard(() => epubState()));
  ipcMain.handle('app:epub-remove', guard(target => epubRemove(String(target))));
  ipcMain.handle('app:epub-clear', guard(async () => {epubSources = []; await epubScan(); return epubState();}));
  ipcMain.handle('app:epub-pick-files', guard(async () => {
   const result = await dialog.showOpenDialog(win, {title: 'Add EPUB files', properties: ['openFile', 'multiSelections'], filters: [{name: 'EPUB books', extensions: ['epub']}]});
-  return result.canceled ? {cancelled: true} : epubAdd(result.filePaths);
+  return result.canceled ? {cancelled: true} : epubBusy(() => epubAdd(result.filePaths));
  }));
  ipcMain.handle('app:epub-pick-folder', guard(async () => {
   const result = await dialog.showOpenDialog(win, {title: 'Add folders to scan for EPUBs (you can pick several)', properties: ['openDirectory', 'multiSelections']});
-  return result.canceled ? {cancelled: true} : epubAdd(result.filePaths);
+  return result.canceled ? {cancelled: true} : epubBusy(() => epubAdd(result.filePaths));
  }));
  ipcMain.handle('app:epub-choose-dest', guard(async () => {
   const result = await dialog.showOpenDialog(win, {title: 'Choose where the shortened copies go', defaultPath: epubFolder(), properties: ['openDirectory', 'createDirectory']});
@@ -767,8 +780,8 @@ function registerPanelIpc() {
   return epubState();
  }));
  ipcMain.handle('app:epub-reset-dest', guard(async () => {settings.epubDir = null; saveSettings(); await epubScan(); return epubState();}));
- ipcMain.handle('app:epub-preview', guard(() => epubPreview()));
- ipcMain.handle('app:epub-apply', guard(mode => epubApply(mode)));
+ ipcMain.handle('app:epub-preview', guard(() => epubBusy(() => epubPreview())));
+ ipcMain.handle('app:epub-apply', guard(mode => epubBusy(() => epubApply(mode))));
  ipcMain.handle('app:epub-open-folder', guard(async () => {
   fs.mkdirSync(epubFolder(), {recursive: true});
   const problem = await shell.openPath(epubFolder());
@@ -800,7 +813,7 @@ function registerPanelIpc() {
   return problem ? {error: problem} : {};
  }));
  ipcMain.handle('app:update-check', guard(() => updates.check(true)));
- ipcMain.handle('app:update-install', guard(() => ({ok: updates.installNow()})));
+ ipcMain.handle('app:update-install', guard(() => ({ok: updates.installNow(), busy: isBusy()})));
  ipcMain.handle('app:update-download', guard(() => {updates.openDownload(); return {};}));
  ipcMain.handle('app:update-auto', guard(on => {settings.autoUpdate = on === true; saveSettings(); return {autoUpdate: settings.autoUpdate};}));
  ipcMain.handle('app:nav', guard(action => {
@@ -872,13 +885,22 @@ async function createWindow() {
  if (process.env.DREAMY_TEST_RUN) startTest();
  if (process.env.DREAMY_TEST_EPUB) startEpubTest();
  startUpdates();
+ // The window is up and the panel is talking to this code: it works.
+ await panelWorks;
+ boot.confirm();
+ if (process.env.DREAMY_TEST_UPDATE) startUpdateTest();
 }
 
 // ---- self-updating (lib/updater.js) -----------------------------------------
 let updates = null;
+const isBusy = () => runner.current()?.status === 'running' || epubTasks > 0;
+let panelAnswered;
+const panelWorks = new Promise(resolve => {panelAnswered = resolve;});
 function startUpdates() {
  let updater = null;
- // Only the installed app updates itself; `npm start` and the tests do not.
+ // Only the built app updates itself; `npm start` and the tests do not. The
+ // update test (test/code-update.js) brings its own download server.
+ const releases = TEST ? process.env.DREAMY_TEST_RELEASES : app.isPackaged && RELEASES;
  if (app.isPackaged && !TEST) {
   try {
    updater = require('electron-updater').autoUpdater;
@@ -887,16 +909,21 @@ function startUpdates() {
  }
  updates = createUpdateManager({
   updater,
-  currentVersion: app.getVersion(),
+  codeUpdates: releases ? createCodeUpdates({boot, current: VERSION, releases, fetch: (url, options) => net.fetch(url, options)}) : null,
+  failedVersion: boot.failed(),
+  currentVersion: VERSION,
+  installedVersion: boot.bundled,
   platform: process.platform,
   arch: process.arch,
   portable: !!process.env.PORTABLE_EXECUTABLE_DIR,
-  isBusy: () => runner.current()?.status === 'running',
+  isBusy,
   autoCheck: () => settings.autoUpdate,
   publish: state => {if (panel && !panel.webContents.isDestroyed()) panel.webContents.send('app:update', state);},
-  ask: async question => (await dialog.showMessageBox(win, {type: 'info', ...question})).response,
+  ask: async question => TEST ? 0 : (await dialog.showMessageBox(win, {type: 'info', ...question})).response,
   openUrl: url => shell.openExternal(url),
-  quitAndInstall: () => updater.quitAndInstall(false, true)
+  // Silent: the installer's windows would ask everything again.
+  quitAndInstall: () => updater.quitAndInstall(true, true),
+  restart: () => {boot.relaunch(); app.quit();}
  });
  updates.start();
 }
@@ -994,6 +1021,30 @@ function startEpubTest() {
   app.quit();
  })().catch(error => {fs.writeFileSync(config.result, JSON.stringify({error: error.stack})); app.quit();});
 }
+// One line per start in config.log: which code runs, and how its update check went.
+function startUpdateTest() {
+ const config = JSON.parse(process.env.DREAMY_TEST_UPDATE);
+ const log = data => fs.appendFileSync(config.log, JSON.stringify({version: VERSION, bundled: boot.bundled, ...data}) + '\n');
+ (async () => {
+  const shown = await panel.webContents.executeJavaScript(`document.getElementById('version').textContent`);
+  const book = await epubPool.plan(config.book, settings.titles).then(plan => plan.bookAfter, error => 'failed: ' + error.message);
+  const state = updates.state();
+  log({event: 'start', shown, book, failed: boot.failed(), message: state.message});
+  if ((VERSION !== boot.bundled && !config.checkAgain) || (boot.failed() && !config.checkFailed)) return app.quit();
+  if (config.busy) epubTasks++;
+  await updates.check(!!config.byHand);
+  while (['checking', 'downloading'].includes(updates.state().status)) await sleep(20);
+  log({event: 'checked', ...updates.state()});
+  if (config.busy) {
+   const installed = updates.installNow();
+   await sleep(1000);   // a restart would have happened by now
+   log({event: 'busy', installed});
+   epubTasks--;
+   if (config.quitInstead) return app.quit();
+   updates.idle();
+  } else if (updates.state().status !== 'ready') app.quit();
+ })().catch(error => {log({event: 'error', error: error.stack}); app.quit();});
+}
 function testFinished(run) {
  const config = JSON.parse(process.env.DREAMY_TEST_RUN);
  setTimeout(async () => {
@@ -1003,5 +1054,5 @@ function testFinished(run) {
  }, config.afterMs ?? 800);
 }
 
-app.whenReady().then(createWindow);
+app.whenReady().then(createWindow).catch(error => {if (!boot.fail(error)) throw error;});
 app.on('window-all-closed', () => app.quit());

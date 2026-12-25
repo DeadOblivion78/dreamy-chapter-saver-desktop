@@ -65,11 +65,36 @@ jobs:
       - run: npx electron-builder ${{ matrix.target }} --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      # The small in-place update most releases are for people who have the app.
+      - name: Make the small update
+        if: matrix.name == 'windows'
+        run: node scripts/code-package.js dist/win-unpacked/resources/app.asar dist
       # Worker threads load from inside the packaged app, so test that one.
       - name: Test the existing-EPUB tool in the built app
         if: matrix.name == 'windows'
         shell: bash
         run: DREAMY_TEST_APP="$PWD/dist/win-unpacked/Dreamy Chapter Saver.exe" node test/epub-pool.js
+      # File locking and restarting differ on Windows, and between the installed
+      # app and the portable .exe, so small updates are tested in both.
+      - name: Test small updates in the installed app
+        if: matrix.name == 'windows'
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem dist/*-win-x64.exe).FullName
+          # The second time as the updater runs it: over the installed app, without windows.
+          foreach ($options in @('/S'), @('--updated', '/S')) {
+            $p = Start-Process $setup -ArgumentList $options -PassThru
+            if (-not $p.WaitForExit(180000)) { throw "The installer did not finish ($options)" }
+            if ($p.ExitCode -ne 0) { throw "The installer failed ($options): $($p.ExitCode)" }
+          }
+          $app = Get-ChildItem "$env:LOCALAPPDATA/Programs/*/Dreamy Chapter Saver.exe"
+          if (@($app).Count -ne 1) { throw "Expected one installed app, found $(@($app).Count)" }
+          $env:DREAMY_TEST_APP = $app.FullName
+          node test/code-update.js
+      - name: Test small updates in the portable app
+        if: matrix.name == 'windows'
+        shell: bash
+        run: DREAMY_TEST_APP="$(ls "$PWD"/dist/*-win-portable.exe)" DREAMY_TEST_ASAR="$PWD/dist/win-unpacked/resources/app.asar" DREAMY_TEST_ONLY=whileSaving,hangs node test/code-update.js
       - uses: actions/upload-artifact@v4
         with:
           name: dreamy-chapter-saver-${{ matrix.name }}
@@ -79,6 +104,8 @@ jobs:
             dist/*.zip
             dist/*.blockmap
             dist/latest*.yml
+            dist/*-code.asar.gz
+            dist/app-update.json
           if-no-files-found: error
       - name: Installer sizes
         shell: bash
@@ -103,6 +130,8 @@ jobs:
           ls -l out
           test -f out/latest.yml || { echo "missing latest.yml"; exit 1; }
           grep -q 'win-x64.exe' out/latest.yml && grep -q 'win-arm64.exe' out/latest.yml
+          version="$(node -p "require('./package.json').version")"
+          grep -q "\"version\": \"$version\"" out/app-update.json && test -s "out/Dreamy-Chapter-Saver-$version-code.asar.gz"
           if [ "$MAC" = "true" ]; then
             test -f out/latest-mac.yml || { echo "missing latest-mac.yml"; exit 1; }
             grep -q 'mac-arm64.zip' out/latest-mac.yml && grep -q 'mac-x64.zip' out/latest-mac.yml
@@ -117,7 +146,7 @@ jobs:
           else
             mac=" No Mac build for this version."
           fi
-          echo "NOTES=$win$mac The .yml, .blockmap and .zip files are used by the app's updater." >> "$GITHUB_ENV"
+          echo "NOTES=$win$mac The .yml, .json, .gz, .blockmap and .zip files are used by the app's updater." >> "$GITHUB_ENV"
       - name: Publish release (private repo)
         env:
           GH_TOKEN: ${{ github.token }}

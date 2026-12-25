@@ -13,12 +13,14 @@ Download the latest build from the public downloads page, [dreamy-chapter-saver-
 
 ## Updates
 
-From 2.10.0 the app checks the downloads page when it starts and every 6 hours (Settings > Updates, or File > Check for updates…).
+The app checks the downloads page when it starts and every 6 hours (Settings > Updates, or File > Check for updates…). A prompt or restart never interrupts a saving run or a batch of EPUBs.
 
-- **Windows installer**: the new version downloads in the background, only the parts that changed, and installs when you click **Restart and update** or next time you quit. A prompt never interrupts a saving run.
-- **Mac and the Windows portable .exe**: these cannot replace themselves (Mac needs a paid Apple signing certificate), so the app says a new version is available and **Download** fetches the right file. Settings are kept.
+- **Most versions (from 2.12.0)** change only the app's own code. The installed app and the portable `.exe` both download just that (about half a megabyte), check it, and use it after a quick restart, or the next time you open the app. No installer runs. If the new version does not start properly, the app goes back to the one that worked and says so.
+- **Now and then a version needs a new Electron**, the program around the code. Then the Windows installer version downloads the full update in the background and installs it without any windows when you restart or quit. The portable `.exe` cannot replace itself, so it says so and **Download** fetches the new file. Settings are kept.
 
-The source stays private; only the installers and the update files (`latest*.yml`, `.blockmap`) are published to the public repo. Publishing needs the `RELEASES_TOKEN` Actions secret (fine-grained token, Contents: read and write on `dreamy-chapter-saver-releases`). Without it the build still publishes here and warns.
+How it works: `boot.js` starts the newest code that is intact and fits the installed program, either the built-in copy or one in the `app-code` folder of the app's user data. `scripts/code-package.js` makes the small update (`…-code.asar.gz` and `app-update.json`) from the finished build. Its "shell" id is the Electron version plus a hash of `boot.js`; when either changes, installed apps take the full installer by themselves, nothing has to be set for a release. Windows' list of installed apps keeps showing the version of the last full install.
+
+The source stays private; only the installers and the update files (`latest*.yml`, `.blockmap`, `app-update.json`, `-code.asar.gz`) are published to the public repo. Publishing needs the `RELEASES_TOKEN` Actions secret (fine-grained token, Contents: read and write on `dreamy-chapter-saver-releases`). Without it the build still publishes here and warns.
 
 ## Size
 
